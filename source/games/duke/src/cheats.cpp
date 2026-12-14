@@ -38,6 +38,8 @@ source as it is released.
 #include "c_cvars.h"
 #include "mapinfo.h"
 #include "cheathandler.h"
+#include "gamevar.h"
+#include "conext.h"
 #include "c_dispatch.h"
 #include "gamestate.h"
 #include "automap.h"
@@ -143,6 +145,7 @@ static const char * cheatMonsters()
 const char* GameInterface::GenericCheat(int player, int cheat)
 {
 	const auto p = getPlayer(player);
+	OnEvent(EVENT_ACTIVATECHEAT, player, p->GetActor(), -1);	// EDuke32 (Duke Hard counts a cheated run out)
 
 	switch (cheat)
 	{
@@ -294,6 +297,7 @@ static bool cheatItems(DDukePlayer* const p)
 
 static bool cheatLevel(cheatseq_t *s)
 {
+	OnEvent(EVENT_ACTIVATECHEAT, myconnectindex, nullptr, -1);
 	int volnume,levnume;
 	volnume = s->Args[0] - '0';
 	levnume = (s->Args[1] - '0')*10+(s->Args[2]-'0');

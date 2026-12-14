@@ -8,7 +8,7 @@ ImageBox::ImageBox(Widget* parent) : Widget(parent)
 double ImageBox::GetPreferredHeight() const
 {
 	if (image)
-		return (double)image->GetHeight();
+		return image->GetHeight() / image->GetScale();
 	else
 		return 0.0;
 }
@@ -26,6 +26,6 @@ void ImageBox::OnPaint(Canvas* canvas)
 {
 	if (image)
 	{
-		canvas->drawImage(image, Point((GetWidth() - (double)image->GetWidth()) * 0.5, (GetHeight() - (double)image->GetHeight()) * 0.5));
+		canvas->drawImage(image, Point((GetWidth() - image->GetWidth() / image->GetScale()) * 0.5, (GetHeight() - image->GetHeight() / image->GetScale()) * 0.5));
 	}
 }

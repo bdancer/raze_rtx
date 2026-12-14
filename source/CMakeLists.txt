@@ -69,6 +69,9 @@ if( WIN32 )
 		setupapi
 		oleaut32
 		dbghelp
+		d3d12
+		dxgi
+		d3dcompiler
 		legacy_stdio_definitions )
 
 	if( DEM_CMAKE_COMPILER_IS_GNUCXX_COMPATIBLE )
@@ -414,7 +417,43 @@ set( PLAT_WIN32_SOURCES
 	common/platform/win32/base_sysfb.cpp
 	common/platform/win32/win32basevideo.cpp
 	common/platform/win32/win32glvideo.cpp
+	common/rendering/d3d12/d3d12_renderdevice.cpp
+	common/rendering/d3d12/d3d12_renderstate.cpp
+	common/rendering/d3d12/d3d12_buffers.cpp
+	common/rendering/d3d12/d3d12_hwtexture.cpp
+	common/rendering/d3d12/d3d12_raytrace.cpp
+	common/rendering/d3d12/d3d12_dlss.cpp
+	common/rendering/d3d12/d3d12_editor.cpp
+	common/rendering/d3d12/d3d12_selectionreport.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/imgui.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/imgui_draw.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/imgui_tables.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/imgui_widgets.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/backends/imgui_impl_dx12.cpp
 	)
+include_directories( "${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui" "${CMAKE_CURRENT_SOURCE_DIR}/../libraries/imgui/backends" )
+
+# Two warnings promoted to errors, on this fork's own files only - upstream
+# Raze is not held to them.
+#
+# C4715: not all control paths return a value. A dropped `return` in a function
+#        building a string compiled fine and took the process down at runtime.
+# C4129: unrecognized character escape. A path written "rtx\crash" silently
+#        becomes "rtxcrash", so crash dumps land somewhere nobody looks.
+#
+# Both were introduced by editing these files programmatically, where a lost
+# character does not look like anything until it runs.
+if( MSVC )
+	set_source_files_properties(
+		common/rendering/d3d12/d3d12_raytrace.cpp
+		common/rendering/d3d12/d3d12_dlss.cpp
+		common/rendering/d3d12/d3d12_editor.cpp
+		common/rendering/d3d12/d3d12_selectionreport.cpp
+		common/platform/win32/i_crash.cpp
+		core/rtx_editorlink.cpp
+		core/rtx_detectemissive.cpp
+		PROPERTIES COMPILE_OPTIONS "/we4715;/we4129" )
+endif()
 
 if (HAVE_VULKAN)
 	set (PLAT_WIN32_SOURCES ${PLAT_WIN32_SOURCES} common/platform/win32/win32vulkanvideo.cpp )
@@ -949,6 +988,8 @@ set (PCH_SOURCES
 	core/cheats.cpp
 	core/cheathandler.cpp
 	core/coreplayer.cpp
+	core/rtx_editorlink.cpp
+	core/rtx_detectemissive.cpp
 	core/rts.cpp
 	core/ct_chat.cpp
 	core/d_net.cpp
@@ -1020,7 +1061,9 @@ set (PCH_SOURCES
 	launcher/launcherbanner.cpp
 	launcher/launcherbuttonbar.cpp
 	launcher/playgamepage.cpp
+	launcher/launcherlist.cpp
 	launcher/settingspage.cpp
+	launcher/launchermods.cpp
 
 	common/audio/sound/i_sound.cpp
 	common/audio/sound/oalsound.cpp
@@ -1327,6 +1370,9 @@ if( UNIX )
 endif()
 
 target_link_libraries( ${PROJECT_NAME} ${PROJECT_LIBRARIES} ${ZMUSIC_LIBRARIES} lzma )
+if( TARGET raze_rtx_dlss )
+	add_dependencies( ${PROJECT_NAME} raze_rtx_dlss )	# loaded at run time, never linked
+endif()
 
 include_directories(
 	BEFORE
@@ -1451,6 +1497,14 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different
 	${CMAKE_SOURCE_DIR}/soundfont/${PROJECT_NAME}.sf2 $<TARGET_FILE_DIR:${PROJECT_NAME}>/soundfonts/${PROJECT_NAME}.sf2
 )
+
+if( WIN32 )
+	add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory
+		${CMAKE_CURRENT_SOURCE_DIR}/common/rendering/d3d12/shaders $<TARGET_FILE_DIR:${PROJECT_NAME}>/shaders_d3d12
+		COMMENT "Copying D3D12 shaders..."
+	)
+endif()
 
 if (VCPKG_TOOLCHAIN)
 	x_vcpkg_install_local_dependencies(TARGETS ${PROJECT_NAME} DESTINATION ".")

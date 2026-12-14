@@ -374,6 +374,20 @@ void GameInput::getInput(InputPacket* packet)
 		return;
 	}
 
+	// Where accumulated mouse movement is turned into player movement, and
+	// then discarded. If the delta arrives here but the view does not move,
+	// the loss is inside doPlayerMovement or in how the result is applied.
+	{
+		static int calls = 0;
+		if (mouseInput.X || mouseInput.Y)
+		{
+			if ((calls++ % 30) == 0)
+				Printf("getInput: mouse (%.2f, %.2f) paused %d packet %d syncinput %d\n",
+					mouseInput.X, mouseInput.Y, (int)paused, (int)(packet != nullptr),
+					(int)SyncInput());
+		}
+	}
+
 	I_GetAxes(joyAxes);
 	processInputBits();
 	if (!paused) gi->doPlayerMovement();

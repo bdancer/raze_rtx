@@ -1,5 +1,6 @@
 
 #include "core/canvas.h"
+#include "core/font.h"
 #include "core/rect.h"
 #include "core/colorf.h"
 #include "core/utf8reader.h"
@@ -8,7 +9,10 @@
 #include "core/truetypefont.h"
 #include "core/pathfill.h"
 #include "window/window.h"
+#include <algorithm>
+#include <cmath>
 #include <vector>
+#include <string>
 #include <unordered_map>
 #include <stdexcept>
 #include <cstring>
@@ -193,11 +197,12 @@ public:
 	Rect measureText(const std::string& text) override;
 	VerticalTextPosition verticalTextAlign() override;
 
-	void drawText(const std::shared_ptr<Font>& font, const Point& pos, const std::string& text, const Colorf& color) override { drawText(pos, color, text); }
-	void drawTextEllipsis(const std::shared_ptr<Font>& font, const Point& pos, const Rect& clipBox, const std::string& text, const Colorf& color) override { drawText(pos, color, text); }
-	Rect measureText(const std::shared_ptr<Font>& font, const std::string& text) override { return measureText(text); }
+	void drawText(const std::shared_ptr<Font>& font, const Point& pos, const std::string& text, const Colorf& color) override { UseFont use(this, font); drawText(pos, color, text); }
+	void drawTextEllipsis(const std::shared_ptr<Font>& font, const Point& pos, const Rect& clipBox, const std::string& text, const Colorf& color) override { UseFont use(this, font); drawText(pos, color, text); }
+	Rect measureText(const std::shared_ptr<Font>& font, const std::string& text) override { UseFont use(this, font); return measureText(text); }
 	FontMetrics getFontMetrics(const std::shared_ptr<Font>& font) override
 	{
+		UseFont use(this, font);
 		VerticalTextPosition vtp = verticalTextAlign();
 		FontMetrics metrics;
 		metrics.external_leading = vtp.top;
@@ -231,6 +236,24 @@ public:
 
 	std::unique_ptr<CanvasFontGroup> font;
 	std::unique_ptr<CanvasTexture> whiteTexture;
+
+	// Fonts asked for by name and size (Font::Create), loaded on first use.
+	std::unordered_map<std::string, std::unique_ptr<CanvasFontGroup>> namedFonts;
+	CanvasFontGroup* current = nullptr;
+	CanvasFontGroup* currentFont() { return current ? current : font.get(); }
+	struct UseFont
+	{
+		UseFont(BitmapCanvas* c, const std::shared_ptr<Font>& f) : canvas(c), saved(c->current)
+		{
+			if (!f) return;
+			auto& slot = c->namedFonts[f->GetName() + "@" + std::to_string(f->GetHeight())];
+			if (!slot) slot = std::make_unique<CanvasFontGroup>(f->GetName(), f->GetHeight() * c->uiscale);
+			c->current = slot.get();
+		}
+		~UseFont() { canvas->current = saved; }
+		BitmapCanvas* canvas;
+		CanvasFontGroup* saved;
+	};
 
 	Point origin;
 	double uiscale = 1.0f;
@@ -303,15 +326,59 @@ void BitmapCanvas::fillRect(const Rect& box, const Colorf& color)
 	drawTile(whiteTexture.get(), (float)((origin.x + box.x) * uiscale), (float)((origin.y + box.y) * uiscale), (float)(box.width * uiscale), (float)(box.height * uiscale), 0.0, 0.0, 1.0, 1.0, color);
 }
 
+// One direction of a triangle-filtered resize, transposing as it goes: two calls do a whole image.
+static std::vector<uint32_t> resampleTransposed(const uint32_t* src, int width, int height, int newWidth)
+{
+	std::vector<uint32_t> dest((size_t)newWidth * height);
+	const double scale = (double)width / newWidth;
+	const double radius = std::max(scale, 1.0);
+	std::vector<float> weights;
+	for (int x = 0; x < newWidth; x++)
+	{
+		const double center = (x + 0.5) * scale;
+		const int first = std::max((int)std::floor(center - radius), 0);
+		const int last = std::min((int)std::ceil(center + radius), width);
+		weights.clear();
+		float sum = 0.0f;
+		for (int i = first; i < last; i++)
+		{
+			weights.push_back((float)std::max(1.0 - std::abs(i + 0.5 - center) / radius, 0.0));
+			sum += weights.back();
+		}
+		for (int y = 0; y < height; y++)
+		{
+			const uint32_t* line = src + (size_t)y * width;
+			float c[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+			for (int i = first; i < last; i++)
+				for (int b = 0; b < 4; b++)
+					c[b] += ((line[i] >> (b * 8)) & 0xff) * weights[i - first] / sum;
+			dest[(size_t)x * height + y] = (uint32_t)c[0] | ((uint32_t)c[1] << 8) | ((uint32_t)c[2] << 16) | ((uint32_t)c[3] << 24);
+		}
+	}
+	return dest;
+}
+
 void BitmapCanvas::drawImage(const std::shared_ptr<Image>& image, const Point& pos)
 {
+	// The texture is made at the exact size it has on this display, as drawTile takes the nearest pixel.
+	const int w = std::max((int)std::round(image->GetWidth() * uiscale / image->GetScale()), 1);
+	const int h = std::max((int)std::round(image->GetHeight() * uiscale / image->GetScale()), 1);
 	auto& texture = imageTextures[image];
-	if (!texture)
+	if (!texture || texture->Width != w || texture->Height != h)
 	{
-		texture = createTexture(image->GetWidth(), image->GetHeight(), image->GetData(), image->GetFormat());
+		if (w == image->GetWidth() && h == image->GetHeight())
+		{
+			texture = createTexture(w, h, image->GetData(), image->GetFormat());
+		}
+		else
+		{
+			auto pixels = resampleTransposed((const uint32_t*)image->GetData(), image->GetWidth(), image->GetHeight(), w);
+			pixels = resampleTransposed(pixels.data(), image->GetHeight(), w, h);
+			texture = createTexture(w, h, pixels.data(), image->GetFormat());
+		}
 	}
 	Colorf color(1.0f, 1.0f, 1.0f);
-	drawTile(texture.get(), (float)((origin.x + pos.x) * uiscale), (float)((origin.y + pos.y) * uiscale), (float)(texture->Width * uiscale), (float)(texture->Height * uiscale), 0.0, 0.0, (float)texture->Width, (float)texture->Height, color);
+	drawTile(texture.get(), (float)((origin.x + pos.x) * uiscale), (float)((origin.y + pos.y) * uiscale), (float)w, (float)h, 0.0, 0.0, (float)w, (float)h, color);
 }
 
 void BitmapCanvas::line(const Point& p0, const Point& p1, const Colorf& color)
@@ -409,10 +476,10 @@ void BitmapCanvas::drawText(const Point& pos, const Colorf& color, const std::st
 	UTF8Reader reader(text.data(), text.size());
 	while (!reader.is_end())
 	{
-		CanvasGlyph* glyph = font->getGlyph(reader.character(), language.c_str());
+		CanvasGlyph* glyph = currentFont()->getGlyph(reader.character(), language.c_str());
 		if (!glyph || !glyph->texture)
 		{
-			glyph = font->getGlyph(32);
+			glyph = currentFont()->getGlyph(32);
 		}
 
 		if (glyph->texture)
@@ -430,15 +497,15 @@ void BitmapCanvas::drawText(const Point& pos, const Colorf& color, const std::st
 Rect BitmapCanvas::measureText(const std::string& text)
 {
 	double x = 0.0;
-	double y = font->GetTextMetrics().ascender - font->GetTextMetrics().descender;
+	double y = currentFont()->GetTextMetrics().ascender - currentFont()->GetTextMetrics().descender;
 
 	UTF8Reader reader(text.data(), text.size());
 	while (!reader.is_end())
 	{
-		CanvasGlyph* glyph = font->getGlyph(reader.character(), language.c_str());
+		CanvasGlyph* glyph = currentFont()->getGlyph(reader.character(), language.c_str());
 		if (!glyph || !glyph->texture)
 		{
-			glyph = font->getGlyph(32);
+			glyph = currentFont()->getGlyph(32);
 		}
 
 		x += std::round(glyph->metrics.advanceWidth);
@@ -452,7 +519,7 @@ VerticalTextPosition BitmapCanvas::verticalTextAlign()
 {
 	VerticalTextPosition align;
 	align.top = 0.0f;
-	auto tm = font->GetTextMetrics();
+	auto tm = currentFont()->GetTextMetrics();
 	align.baseline = tm.ascender / uiscale;
 	align.bottom = (tm.ascender - tm.descender) / uiscale;
 	return align;

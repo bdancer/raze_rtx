@@ -57,6 +57,28 @@ extern "C" {
     __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;	
 }
 
+// Never take the foreground and never take the pointer.
+//
+// The window activates itself on every mode change - each ShowWindow below,
+// and a SetWindowPos without SWP_NOACTIVATE - and the moment it has the focus
+// the input code grabs the mouse. During a long automated session that means
+// the game repeatedly pulls the cursor out of whatever you were typing in.
+// With this set the window still appears, resizes and renders; it just never
+// asks to be in front, so it can be watched while you work in another app.
+CVAR(Bool, i_nostealfocus, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+
+// SW_SHOW and friends activate; SW_SHOWNOACTIVATE is the same thing without
+// the activation.
+static int ShowCmd(int cmd)
+{
+	return i_nostealfocus ? SW_SHOWNOACTIVATE : cmd;
+}
+
+static UINT PosFlags(UINT flags)
+{
+	return i_nostealfocus ? (flags | SWP_NOACTIVATE) : flags;
+}
+
 EXTERN_CVAR(Int, vid_defwidth)
 EXTERN_CVAR(Int, vid_defheight)
 
@@ -102,6 +124,10 @@ EXTERN_CVAR(Int, vid_defheight)
 
 void SystemBaseFrameBuffer::KeepWindowOnScreen(int &winx, int &winy, int winw, int winh, int scrwidth, int scrheight)
 {
+	// -offscreen (automated tests): the window stays where win_x/win_y put
+	// it, beyond the monitors, so it never flashes up on the user's screen.
+	if (Args->CheckParm("-offscreen")) return;
+
 	// If the window is too large to fit entirely on the screen, at least
 	// keep its upperleft corner visible.
 	if (winx + winw > scrwidth)
@@ -202,10 +228,10 @@ void SystemBaseFrameBuffer::RestoreWindowedPos()
 		}
 		KeepWindowOnScreen(winx, winy, winw, winh, scrwidth, scrheight);
 	}
-	SetWindowPos(mainwindow.GetHandle(), nullptr, winx, winy, winw, winh, SWP_NOZORDER | SWP_FRAMECHANGED);
+	SetWindowPos(mainwindow.GetHandle(), nullptr, winx, winy, winw, winh, PosFlags(SWP_NOZORDER | SWP_FRAMECHANGED));
 
 	if (win_maximized && !Args->CheckParm("-0"))
-		ShowWindow(mainwindow.GetHandle(), SW_MAXIMIZE);
+		ShowWindow(mainwindow.GetHandle(), ShowCmd(SW_MAXIMIZE));
 }
 
 //==========================================================================
@@ -248,8 +274,8 @@ void SystemBaseFrameBuffer::SetWindowSize(int w, int h)
 
 		if (!vid_fullscreen)
 		{
-			ShowWindow(mainwindow.GetHandle(), SW_SHOWNORMAL);
-			SetWindowPos(mainwindow.GetHandle(), nullptr, winx, winy, winw, winh, SWP_NOZORDER | SWP_FRAMECHANGED);
+			ShowWindow(mainwindow.GetHandle(), ShowCmd(SW_SHOWNORMAL));
+			SetWindowPos(mainwindow.GetHandle(), nullptr, winx, winy, winw, winh, PosFlags(SWP_NOZORDER | SWP_FRAMECHANGED));
 			win_maximized = false;
 			SetSize(GetClientWidth(), GetClientHeight());
 			SaveWindowedPos();
@@ -300,7 +326,10 @@ void SystemBaseFrameBuffer::PositionWindow(bool fullscreen, bool initialcall)
 		}
 	}
 
-	ShowWindow(mainwindow.GetHandle(), SW_SHOW);
+	// -offscreen: moved there before it is first shown, not after.
+	if (Args->CheckParm("-offscreen") && win_x >= 0 && win_y >= 0)
+		SetWindowPos(mainwindow.GetHandle(), nullptr, win_x, win_y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	ShowWindow(mainwindow.GetHandle(), ShowCmd(SW_SHOW));
 
 	GetWindowRect(mainwindow.GetHandle(), &r);
 	style = WS_VISIBLE | WS_CLIPSIBLINGS;
@@ -319,7 +348,7 @@ void SystemBaseFrameBuffer::PositionWindow(bool fullscreen, bool initialcall)
 
 	if (fullscreen)
 	{
-		SetWindowPos(mainwindow.GetHandle(), 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+		SetWindowPos(mainwindow.GetHandle(), 0, 0, 0, 0, 0, PosFlags(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED));
 		MoveWindow(mainwindow.GetHandle(), monRect.left, monRect.top, monRect.right-monRect.left, monRect.bottom-monRect.top, FALSE);
 
 		// And now, seriously, it IS in the right place. Promise.
@@ -365,10 +394,10 @@ SystemBaseFrameBuffer::~SystemBaseFrameBuffer()
 {
 	if (!m_Fullscreen) SaveWindowedPos();
 
-	ShowWindow (mainwindow.GetHandle(), SW_SHOW);
+	ShowWindow (mainwindow.GetHandle(), ShowCmd(SW_SHOW));
 	SetWindowLong(mainwindow.GetHandle(), GWL_STYLE, WS_VISIBLE | WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW);
 	SetWindowLong(mainwindow.GetHandle(), GWL_EXSTYLE, WS_EX_WINDOWEDGE);
-	SetWindowPos(mainwindow.GetHandle(), 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+	SetWindowPos(mainwindow.GetHandle(), 0, 0, 0, 0, 0, PosFlags(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED));
 
 	static_cast<Win32BaseVideo *>(Video)->Shutdown();
 }

@@ -86,6 +86,14 @@ void D_ProcessEvents (void)
 		if (ev->type == EV_DeviceChange)
 			UpdateJoystickMenu(I_UpdateDeviceList());
 
+#ifdef _WIN32
+		// The RTX editor is modal: it swallows its toggle combo and, while
+		// active, all game key/mouse input (except console and Escape).
+		extern bool RTXEditorEatEvent(const event_t* ev);
+		if (RTXEditorEatEvent(ev))
+			continue;
+#endif
+
 		// allow the game to intercept Escape before dispatching it.
 		if (ev->type != EV_KeyDown || ev->data1 != KEY_ESCAPE || !sysCallbacks.WantEscape || !sysCallbacks.WantEscape())
 		{

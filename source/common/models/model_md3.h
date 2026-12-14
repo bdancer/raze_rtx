@@ -5,6 +5,8 @@
 
 class FMD3Model : public FModel
 {
+// Public: Raze poses these on the CPU (see HWSprite::DrawModel).
+public:
 	struct MD3Tag
 	{
 		// Currently I have no use for this
@@ -69,6 +71,8 @@ public:
 	virtual int FindFrame(const char* name, bool nodefault) override;
 	virtual void RenderFrame(FModelRenderer *renderer, FGameTexture * skin, int frame, int frame2, double inter, FTranslationID translation, const FTextureID* surfaceskinids, const TArray<VSMatrix>& boneData, int boneStartPosition) override;
 	void LoadGeometry();
+	// The geometry stays on the CPU unless a vertex buffer was built from it.
+	void EnsureGeometry() { if (Surfaces.Size() && Surfaces[0].Vertices.Size() == 0) LoadGeometry(); }
 	void BuildVertexBuffer(FModelRenderer *renderer);
 	virtual void AddSkins(uint8_t *hitlist, const FTextureID* surfaceskinids) override;
 };

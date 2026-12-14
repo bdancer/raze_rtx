@@ -52,6 +52,7 @@ public:
 	void SetWindowBackground(const Colorf& color);
 	void SetWindowBorderColor(const Colorf& color);
 	void SetWindowCaptionColor(const Colorf& color);
+	void SetWindowCustomCaption(std::function<bool(const Point& pos)> isCaption);	// no OS title bar; see DisplayWindow
 	void SetWindowCaptionTextColor(const Colorf& color);
 
 	void SetVisible(bool enable) { if (enable) Show(); else Hide(); }
@@ -182,6 +183,7 @@ private:
 	Widget* CaptureWidget = nullptr;
 	Widget* HoverWidget = nullptr;
 	bool HiddenFlag = false;
+	bool EnabledFlag = true;
 
 	StandardCursor CurrentCursor = StandardCursor::arrow;
 

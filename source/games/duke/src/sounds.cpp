@@ -46,6 +46,8 @@ source as it is released.
 #include "i_music.h"
 #include "vm.h"
 #include "s_music.h"
+#include "gamevar.h"
+#include "conext.h"
 
 CVAR(Bool, wt_forcemidi, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG) // quick hack to disable the oggs, which are of lower quality than playing the MIDIs with a good synth and sound font.
 CVAR(Bool, wt_forcevoc, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG) // The same for sound effects. The re-recordings are rather poor and disliked
@@ -420,8 +422,26 @@ void GameInterface::UpdateSounds(void)
 //
 //==========================================================================
 
+// EDuke32's EVENT_SOUND: RETURN is the sound about to play; a script may swap
+// it or silence it with -1. False: do not play.
+static bool ConSoundEvent(FSoundID& id, DDukeActor* actor)
+{
+	static bool inEvent = false;
+	if (inEvent || !IsGameEvent(EVENT_SOUND) || !soundEngine->isValidSoundId(id)) return true;
+	const int num = soundEngine->GetSfx(id)->ResourceId;
+	if (num < 0) return true;
+	inEvent = true;
+	const int r = OnEventWithReturn(EVENT_SOUND, screenpeek, actor, num);
+	inEvent = false;
+	if (r == num) return true;
+	if (r < 0) return false;
+	id = S_FindSoundByResID(r);
+	return soundEngine->isValidSoundId(id);
+}
+
 int S_PlaySound3D(FSoundID soundid, DDukeActor* actor, const DVector3& pos, int channel, EChanFlags flags)
 {
+	if (!ConSoundEvent(soundid, actor)) return -1;
 	const auto mcip = getPlayer(myconnectindex);
 	const auto spp = getPlayer(screenpeek);
 
@@ -526,6 +546,7 @@ int S_PlaySound3D(FSoundID soundid, DDukeActor* actor, const DVector3& pos, int 
 int S_PlaySound(FSoundID soundid, int channel, EChanFlags flags, float vol)
 {
 	if (!soundEngine->isValidSoundId(soundid) || !SoundEnabled()) return -1;
+	if (!ConSoundEvent(soundid, nullptr)) return -1;
 
 	soundid = GetReplacementSound(soundid);
 
@@ -604,6 +625,10 @@ int S_CheckAnyActorSoundPlaying(DDukeActor* actor)
 
 int S_CheckSoundPlaying(FSoundID soundid)
 {
+	// The same replacement the play path makes (World Tour's .voc versions):
+	// without it a sound started as its replacement never counted as playing,
+	// so 'soundonce' restarted it every tic - a burst hydrant's gurgle clicked.
+	soundid = GetReplacementSound(soundid);
 	return soundEngine->GetSoundPlayingInfo(SOURCE_Any, nullptr, soundid);
 }
 

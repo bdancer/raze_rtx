@@ -355,6 +355,8 @@ public:
 	void PutSprite(HWDrawInfo *di, bool translucent);
 	void Process(HWDrawInfo *di, tspritetype* thing,sectortype * sector, int thruportal = false);
 	bool ProcessVoxel(HWDrawInfo* di, voxmodel_t* voxel, tspritetype* tspr, sectortype* sector, bool rotate);
+	bool ProcessModel(HWDrawInfo* di, tspritetype* tspr, sectortype* sector);
+	void DrawModel(HWDrawInfo* di, FRenderState& state);
 
 	void DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent);
 };

@@ -140,6 +140,15 @@ void Win32Window::SetCaptionTextColor(uint32_t bgra8)
 	DwmSetWindowAttribute(WindowHandle, 36/*DWMWA_TEXT_COLOR*/, &bgra8, sizeof(uint32_t));
 }
 
+void Win32Window::SetCustomCaption(std::function<bool(const Point& pos)> isCaption)
+{
+	CustomCaption = std::move(isCaption);
+	// Without the maximize box a double-click on the caption does not maximize.
+	LONG_PTR style = GetWindowLongPtr(WindowHandle, GWL_STYLE);
+	SetWindowLongPtr(WindowHandle, GWL_STYLE, CustomCaption ? style & ~WS_MAXIMIZEBOX : style | WS_MAXIMIZEBOX);
+	SetWindowPos(WindowHandle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 void Win32Window::SetWindowFrame(const Rect& box)
 {
 	double dpiscale = GetDpiScale();
@@ -557,6 +566,24 @@ LRESULT Win32Window::OnWindowMessage(UINT msg, WPARAM wparam, LPARAM lparam)
 	{
 		WindowHost->OnWindowGeometryChanged();
 		return 0;
+	}
+	else if (msg == WM_NCCALCSIZE && wparam == TRUE && CustomCaption && !Fullscreen)
+	{
+		// The caption area becomes client area; the side and bottom frames (resizing, shadow) stay.
+		NCCALCSIZE_PARAMS* calcsize = (NCCALCSIZE_PARAMS*)lparam;
+		const LONG top = calcsize->rgrc[0].top;
+		DefWindowProc(WindowHandle, msg, wparam, lparam);
+		calcsize->rgrc[0].top = top;
+		return 0;
+	}
+	else if (msg == WM_NCHITTEST && CustomCaption && !Fullscreen)
+	{
+		LRESULT hit = DefWindowProc(WindowHandle, msg, wparam, lparam);
+		if (hit != HTCLIENT) return hit;
+		POINT pt = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+		ScreenToClient(WindowHandle, &pt);
+		const double dpiscale = GetDpiScale();
+		return CustomCaption(Point(pt.x / dpiscale, pt.y / dpiscale)) ? HTCAPTION : HTCLIENT;
 	}
 	/*else if (msg == WM_NCCALCSIZE && wparam == TRUE) // calculate client area for the window
 	{

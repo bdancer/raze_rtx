@@ -38,6 +38,8 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 #include "precache.h"
 #include "render.h"
 #include "screenjob_.h"
+#include "gamevar.h"
+#include "conext.h"
 
 BEGIN_DUKE_NS  
 
@@ -1128,15 +1130,25 @@ void enterlevel(MapRecord *mi, int gamemode)
 	ud.respawn_monsters = ud.m_respawn_monsters;
 	ud.respawn_items = ud.m_respawn_items;
 	ud.respawn_inventory = ud.m_respawn_inventory;
-	ud.monsters_off = ud.m_monsters_off;
+	// The command line wins here too.
+	//
+	// -nomonsters reaches ud.m_monsters_off through the new-game path, and a
+	// level started straight from -map does not go through it - so the switch
+	// was accepted, parsed, and then quietly ignored, and the level came up
+	// full of enemies. Reading userConfig directly makes it hold whichever way
+	// the level was entered.
+	ud.monsters_off = ud.m_monsters_off || userConfig.nomonsters;
 	ud.coop = ud.m_coop;
 	ud.ffire = ud.m_ffire;
 	lastlevel = 0;
 
+	// VOLUME and LEVEL read the level being entered, as in EDuke32
+	conNewGameMap = mi;
 	for (int i = connecthead; i >= 0; i = connectpoint2[i])
 	{
 		OnEvent(EVENT_ENTERLEVEL, i);
 	}
+	conNewGameMap = nullptr;
 
 	// Stop all sounds
 	FX_StopAllSounds();
@@ -1177,7 +1189,7 @@ void enterlevel(MapRecord *mi, int gamemode)
 
 	global_random = 0;
 
-	ud.last_level = 1;
+	ud.last_level = mi->levelNumber % 1000;	// EDuke32: the level being played, from 1
 	getPlayer(myconnectindex)->over_shoulder_on = 0;
 	clearfrags();
 	resettimevars();  // Here we go
@@ -1211,12 +1223,37 @@ void GameInterface::NewGame(MapRecord* map, int skill, bool)
 	else skill++;
 	ud.player_skill = skill;
 	ud.m_respawn_monsters = (skill == 4);
-	ud.m_monsters_off = ud.monsters_off = 0;
+	// Honour -nomonsters. Starting a new game reset this to 0 unconditionally,
+	// discarding what the command line had just set, so the switch did nothing.
+	ud.m_monsters_off = ud.monsters_off = userConfig.nomonsters ? 1 : 0;
 	ud.m_respawn_items = 0;
 	ud.m_respawn_inventory = 0;
 	ud.multimode = 1;
 
 	donewgame(map, skill);
+	// EDuke32's EVENT_NEWGAME, after the variables were reset for the new game:
+	// VOLUME and LEVEL read its first map,
+	// and a script may start it on another level of the episode.
+	conNextLevel = conEndingVolume = -1;
+	if (IsGameEvent(EVENT_NEWGAME))
+	{
+		conNewGameMap = map;
+		OnEvent(EVENT_NEWGAME, myconnectindex, nullptr, -1);
+		conNewGameMap = nullptr;
+		// setuserdef .volume_number: the game plays on in that episode. Duke Hard
+		// starts episode 4 for its intro, then plays its own episode.
+		if (conEndingVolume >= 0 && conEndingVolume + 1 != map->cluster)
+		{
+			if (auto same = FindMapByIndexOnly(conEndingVolume + 1, map->levelNumber % 1000)) map = same;
+		}
+		conEndingVolume = -1;
+		if (conNextLevel >= 0)
+		{
+			if (auto start = FindMapByIndex(map->cluster, conNextLevel + 1)) map = start;
+			conNextLevel = -1;
+		}
+	}
+
 	enterlevel(map, 0);
 	if (isShareware() && ud.recstat != 2) FTA(QUOTE_F1HELP, getPlayer(myconnectindex));
 
@@ -1233,6 +1270,18 @@ int setnextmap(bool checksecretexit)
 {
 	MapRecord* map = nullptr;
 	MapRecord* from_bonus = nullptr;
+
+	// EDuke32's order at the end of a level: the level number moves on to the
+	// next one, the world runs once more (EVENT_GAME), then the bonus screen
+	// (EVENT_DISPLAYBONUSSCREEN), where a script may still pick the next level
+	// or end the episode. Duke Hard decides there that the episode was beaten.
+	if (IsGameEvent(EVENT_GAME) || IsGameEvent(EVENT_DISPLAYBONUSSCREEN))
+	{
+		conLevelOverride = currentLevel->levelNumber % 1000;
+		RunEventGame();
+		OnEvent(EVENT_DISPLAYBONUSSCREEN, screenpeek, getPlayer(screenpeek)->GetActor(), -1);
+		conLevelOverride = -1;
+	}
 
 	if (ud.eog && !(currentLevel->flags & LEVEL_FORCENOEOG))
 	{
@@ -1255,10 +1304,16 @@ int setnextmap(bool checksecretexit)
 	{
 		map = FindMapByLevelNum(ud.from_bonus);
 	}
+	else if (conNextLevel >= 0)
+	{
+		// a script picked the next level (setuserdef .level_number)
+		map = FindMapByIndex(currentLevel->cluster, conNextLevel + 1);
+	}
 	else
 	{
 		map = FindNextMap(currentLevel);
 	}
+	conNextLevel = -1;
 
 	// Make sure these two are cleared in case the map check errors out.
 	ud.from_bonus = 0;
@@ -1319,7 +1374,16 @@ void exitlevel(MapRecord* nextlevel)
 	else if (ud.multimode <= 1)
 	{
 		// SP cutscene + summary
-		ShowIntermission(currentLevel, nextlevel, &info, [=](bool)
+		// A script may have asked for another episode's ending (EDuke32's
+		// setuserdef .volume_number before the episode ends): the same level of
+		// that episode, whose cluster carries the ending.
+		MapRecord* from = currentLevel;
+		if (endofgame && conEndingVolume >= 0)
+		{
+			if (auto other = FindMapByIndexOnly(conEndingVolume + 1, currentLevel->levelNumber % 1000)) from = other;
+			else if (auto first = FindMapByIndexOnly(conEndingVolume + 1, 1)) from = first;
+		}
+		ShowIntermission(from, nextlevel, &info, [=](bool)
 		{
 			ud.eog = false;
 			gameaction = endofgame? ga_startup : ga_nextlevel;

@@ -34,6 +34,7 @@
 #include "flatvertices.h"
 #include "hw_lightbuffer.h"
 #include "hw_drawstructs.h"
+#include "hw_surfaceid.h"
 #include "hw_renderstate.h"
 #include "sectorgeometry.h"
 #include "hw_sections.h"
@@ -219,6 +220,22 @@ void HWFlat::MakeVertices(HWDrawInfo* di)
 void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
 {
 	rendered_flats++;
+	// The ray tracer may still hold this plane from last frame (hw_surfaceid.h).
+	// Its vertices come from the section's mesh, which is made again when one
+	// of the sector fields below changes or the section is marked dirty.
+	uint64_t rtItem = 0;
+	if (!translucent && sec && !Sprite && RTXItemsOn())
+	{
+		RTXItemKey k;
+		const auto& sct = sections[section];
+		k << sec << texture << section << plane << z << fade.d << shade << palette << visibility << alpha << RenderStyle.AsDWORD
+			<< geoofs << sec->floorz << sec->ceilingz << sec->floorheinum << sec->ceilingheinum << sec->floorstat << sec->ceilingstat
+			<< sec->floorxpan_ << sec->floorypan_ << sec->ceilingxpan_ << sec->ceilingypan_ << sec->floortexture << sec->ceilingtexture
+			<< sec->walls[0].pos << sec->walls[0].point2Wall()->pos << sct.dirty << sec->dirty << curbasepal << GlobalMapFog.d;
+		rtItem = k.h | 1;
+		if (RTXReplayItem(rtItem)) return;
+	}
+	gRTXItem = rtItem;
 	if (screen->BuffersArePersistent() && !Sprite)
 	{
 		MakeVertices(di);
@@ -257,7 +274,13 @@ void HWFlat::DrawFlat(HWDrawInfo *di, FRenderState &state, bool translucent)
 	state.SetMaterial(texture, UF_Texture, 0, Sprite == nullptr? CLAMP_NONE : CLAMP_XY, TRANSLATION(Translation_Remap + curbasepal, palette).index(), -1);
 
 	state.SetLightIndex(dynlightindex);
+	// floor/ceiling-aligned sprites (fire, burning debris) come through here
+	state.SetSpriteDraw(Sprite != nullptr);
+	state.SetSurfaceId(sec ? RTXFlatSurface(::sector.IndexOf(sec), plane) : RTX_SURF_NONE);
 	state.Draw(DT_Triangles, vertindex, vertcount);
+	state.SetSpriteDraw(false);
+	state.SetSurfaceId(RTX_SURF_NONE);
+	gRTXItem = 0;
 	vertexcount += vertcount;
 
 	if (translucent) state.SetRenderStyle(LegacyRenderStyles[STYLE_Translucent]);
@@ -302,6 +325,11 @@ void HWFlat::PutFlat(HWDrawInfo *di, int whichplane)
 //
 //==========================================================================
 
+#ifdef _WIN32
+// D3D12 ray tracer: sky-plane capture during the full-map pass (d3d12_raytrace.cpp)
+void RTXCaptureSkyTri(const float* p0, const float* p1, const float* p2);
+#endif
+
 void HWFlat::ProcessSector(HWDrawInfo *di, sectortype * frontsector, int section_, int which)
 {
 #ifdef _DEBUG
@@ -325,6 +353,36 @@ void HWFlat::ProcessSector(HWDrawInfo *di, sectortype * frontsector, int section
 	Sprite = nullptr;
 	geoofs = di->geoofs;
 
+#ifdef _WIN32
+	// Full-map RT pass: sky-flagged planes are not drawn, but they must seal
+	// the map for the ray tracer (Build places unrelated rooms above/below).
+	if (di->rtGlobalPass)
+	{
+		for (int pl = 0; pl < 2; pl++)
+		{
+			bool skyplane = pl == 0 ? !!(frontsector->floorstat & CSTAT_SECTOR_SKY)
+				: !!(frontsector->ceilingstat & CSTAT_SECTOR_SKY);
+			if (!skyplane) continue;
+			TArray<int>* pIndices;
+			auto mesh = sectionGeometry.get(&sections[section_], pl, geoofs, &pIndices);
+			if (!mesh) continue;
+			float base = -(pl == 0 ? frontsector->floorz : frontsector->ceilingz);
+			for (unsigned i = 0; i + 2 < pIndices->Size(); i += 3)
+			{
+				float tri[3][3];
+				for (int k = 0; k < 3; k++)
+				{
+					auto& pt = mesh->vertices[(*pIndices)[i + k]];
+					tri[k][0] = pt.X;
+					tri[k][1] = base + pt.Z;
+					tri[k][2] = pt.Y;
+				}
+				RTXCaptureSkyTri(tri[0], tri[1], tri[2]);
+			}
+		}
+	}
+#endif
+
 	//
 	//
 	//
@@ -332,7 +390,7 @@ void HWFlat::ProcessSector(HWDrawInfo *di, sectortype * frontsector, int section
 	//
 	//
 	//
-	if ((which & SSRF_RENDERFLOOR) && !(frontsector->floorstat & CSTAT_SECTOR_SKY) && florz <= vp.Pos.Z)
+	if ((which & SSRF_RENDERFLOOR) && !(frontsector->floorstat & CSTAT_SECTOR_SKY) && (florz <= vp.Pos.Z || di->rtGlobalPass))
 	{
 		// process the original floor first.
 
@@ -371,7 +429,7 @@ void HWFlat::ProcessSector(HWDrawInfo *di, sectortype * frontsector, int section
 	//
 	// 
 	//
-	if ((which & SSRF_RENDERCEILING) && !(frontsector->ceilingstat & CSTAT_SECTOR_SKY) && ceilz >= vp.Pos.Z)
+	if ((which & SSRF_RENDERCEILING) && !(frontsector->ceilingstat & CSTAT_SECTOR_SKY) && (ceilz >= vp.Pos.Z || di->rtGlobalPass))
 	{
 		// process the original ceiling first.
 
@@ -429,7 +487,11 @@ void HWFlat::ProcessFlatSprite(HWDrawInfo* di, tspritetype* sprite, sectortype* 
 	visibility = sectorVisibility(sector) *(4.f / 5.f); // The factor comes directly from Polymost. What is it with Build and these magic factors?
 
 	// Weird Build logic that really makes no sense.
-	if ((sprite->cstat & CSTAT_SPRITE_ONE_SIDE) != 0)
+	// Skipped for the full-map RT pass: it drops a one-sided floor sprite
+	// depending on which side of it the eye is, so the sprite would leave the
+	// ray traced scene - and stop occluding and emitting - as the player walks
+	// past its height. Facing is decided per light sample in the shader.
+	if ((sprite->cstat & CSTAT_SPRITE_ONE_SIDE) != 0 && !di->rtGlobalPass)
 	{
 		DVector2 pos = { di->Viewpoint.Pos.X, -di->Viewpoint.Pos.Y };
 

@@ -109,6 +109,10 @@ struct GameInterface
 	virtual void AddQAVInterpProps(const int res_id, const FString& interptype, const bool loopable, const TMap<int, TArray<int>>&& ignoredata) { }
 	virtual void RemoveQAVInterpProps(const int res_id) { }
 	virtual bool WantEscape() { return false; }
+	// A game's scripts may react to the menus (EDuke32's EVENT_CHANGEMENU and
+	// EVENT_DISPLAYMENUREST): false from MenuChanging keeps the current menu.
+	virtual bool MenuChanging(FName menu) { return true; }
+	virtual void MenuDrawn(FName menu, bool active) {}
 	virtual void StartSoundEngine() = 0;
 	virtual void doPlayerMovement();
 };

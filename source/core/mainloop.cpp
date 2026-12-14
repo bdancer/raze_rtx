@@ -172,6 +172,85 @@ void NewGame(MapRecord* map, int skill, bool ns = false)
 
 //==========================================================================
 //
+// Commands deferred until a level is actually running.
+//
+// Console commands given on the command line execute during startup, before
+// the map loads, so cheats such as "godon" and "give all" are rejected with
+// "Not in a singleplayer game" and silently do nothing. atlevel queues them
+// instead, and they run the moment gameplay begins.
+//
+//   raze -map E1L1 +atlevel "godon; give all"
+//
+//==========================================================================
+
+static FString DeferredLevelCommands;
+static int DeferredLevelDelay = 0;		// tics to wait once gameplay starts
+static int DeferredLevelPasses = 0;		// see TickDeferredLevelCommands
+
+void RunDeferredLevelCommands();
+CCMD(atlevel)
+{
+	if (argv.argc() < 2)
+	{
+		Printf("atlevel <commands>: run commands once a level has started\n");
+		return;
+	}
+	// Everything after the command name is one command line. Repeating the
+	// command queues more of them. Quoting through a shell is easy to get
+	// wrong, so the queue is echoed back for checking.
+	FString line;
+	for (int i = 1; i < argv.argc(); i++)
+	{
+		if (line.IsNotEmpty()) line += ' ';
+		line += argv[i];
+	}
+	if (DeferredLevelCommands.IsNotEmpty()) DeferredLevelCommands += ';';
+	DeferredLevelCommands += line;
+	Printf("atlevel: queued \"%s\"\n", DeferredLevelCommands.GetChars());
+	// Already in a level: with the intro skipped the map is up before the
+	// command line's +atlevel is read, the level-start hook had fired and the
+	// queue never ran - no god mode, no weapons. Arm it now instead.
+	if (gamestate == GS_LEVEL) RunDeferredLevelCommands();
+}
+
+// Arms the queue when a level starts. The commands cannot run at that instant:
+// "give" does not act directly, it writes a network command that a later tic
+// consumes, and the playsim is not ready for it yet.
+void RunDeferredLevelCommands()
+{
+	if (DeferredLevelCommands.IsNotEmpty())
+	{
+		DeferredLevelDelay = 35;
+		DeferredLevelPasses = 4;
+	}
+}
+
+static void TickDeferredLevelCommands()
+{
+	if (DeferredLevelDelay <= 0 || gamestate != GS_LEVEL) return;
+	if (--DeferredLevelDelay > 0) return;
+
+	Printf("atlevel: running \"%s\"\n", DeferredLevelCommands.GetChars());
+	AddCommandString(DeferredLevelCommands.GetChars());
+
+	// Run repeatedly, a second apart. These commands do not act directly -
+	// they write network commands that a later tic consumes - and how far the
+	// playsim must be along before one takes differs between them and between
+	// runs: god mode applied on the first pass while give was intermittent.
+	// They are idempotent, so repeating costs nothing and removes the timing
+	// guesswork entirely.
+	if (--DeferredLevelPasses > 0)
+	{
+		DeferredLevelDelay = 35;
+	}
+	else
+	{
+		DeferredLevelCommands = "";
+	}
+}
+
+//==========================================================================
+//
 //
 //
 //==========================================================================
@@ -278,6 +357,7 @@ static void GameTicker()
 			inputState.ClearAllInput();
 			gameInput.Clear();
 			gamestate = GS_LEVEL;
+			RunDeferredLevelCommands();
 			return;
 
 		case ga_intro:
@@ -307,6 +387,8 @@ static void GameTicker()
 		}
 		C_AdjustBottom();
 	}
+
+	TickDeferredLevelCommands();
 
 	// get commands, check consistancy, and build new consistancy check
 	int buf = (gametic / ticdup) % BACKUPTICS;
@@ -368,7 +450,22 @@ static void GameTicker()
 		gameupdatetime.Reset();
 		gameupdatetime.Clock();
 		gameInput.ResetInputSync();
-		gi->Ticker();
+		// Lighting has to be authored against a particular frame of an
+		// animation - a fire, an explosion, a moving door - and those will not
+		// hold still while it is being judged. Freezing here stops the playsim
+		// advancing while the renderer, the input and the editor keep running,
+		// so the frozen frame can still be looked at and edited. The engine's
+		// own pause goes through the network path, which needs tics that a
+		// backgrounded game does not produce.
+		{
+			extern bool RTXPlaysimFrozen();
+			extern void RTXPlaysimTicked();
+			if (!RTXPlaysimFrozen())
+			{
+				gi->Ticker();
+				RTXPlaysimTicked();
+			}
+		}
 		TickStatusBar();
 		levelTextTime--;
 		gameupdatetime.Unclock();
@@ -761,6 +858,19 @@ void MainLoop ()
 			gameInput.UpdateInputScale();
 
 			TryRunTics (); // will run at least one tic
+
+			// The editor link runs per frame rather than per tic. Opening the
+			// in-game editor pauses the playsim, and that is exactly when the
+			// state file and the command channel are wanted - a stale position
+			// and an unread command are worse than useless while a surface is
+			// being edited.
+			{
+				extern void RTXWriteStateFile();
+				extern void RTXExportMapIfChanged();
+				RTXWriteStateFile();
+				RTXExportMapIfChanged();
+			}
+
 			// Update display, next frame, with current state.
 			I_StartTic();
 

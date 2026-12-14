@@ -1,5 +1,6 @@
 
 #include "widgets/textedit/textedit.h"
+#include "core/palette.h"
 #include "widgets/scrollbar/scrollbar.h"
 #include "core/utf8reader.h"
 #include "core/colorf.h"
@@ -969,9 +970,9 @@ void TextEdit::LayoutLines(Canvas* canvas)
 		{
 			line.layout.Clear();
 			if (!line.text.empty())
-				line.layout.AddText(line.text, font, Colorf::fromRgba8(255, 255, 255));
+				line.layout.AddText(line.text, font, Palette::Paper());
 			else
-				line.layout.AddText(" ", font, Colorf::fromRgba8(255, 255, 255)); // Draw one space character to get the correct height
+				line.layout.AddText(" ", font, Palette::Paper()); // Draw one space character to get the correct height
 			line.layout.Layout(canvas, GetWidth());
 			line.box = Rect(draw_pos, line.layout.GetSize());
 			line.invalidated = false;
@@ -992,7 +993,7 @@ void TextEdit::LayoutLines(Canvas* canvas)
 			if (cursor_blink_visible && cursor_pos.y == i)
 			{
 				line.layout.SetCursorPos(cursor_pos.x);
-				line.layout.SetCursorColor(Colorf::fromRgba8(255, 255, 255));
+				line.layout.SetCursorColor(Palette::Paper());
 				line.layout.ShowCursor();
 			}
 		}
@@ -1010,8 +1011,8 @@ void TextEdit::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
-	Colorf bordercolor = Colorf::fromRgba8(100, 100, 100);
-	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(38, 38, 38));
+	Colorf bordercolor = HasFocus() ? Palette::Signal() : Palette::Graphite();
+	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Palette::Panel());
 	canvas->fillRect(Rect::xywh(0.0, 0.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, h - 1.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, 0.0, 1.0, h - 0.0), bordercolor);

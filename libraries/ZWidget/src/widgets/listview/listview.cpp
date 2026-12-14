@@ -1,5 +1,6 @@
 
 #include "widgets/listview/listview.h"
+#include "core/palette.h"
 #include "widgets/scrollbar/scrollbar.h"
 
 ListView::ListView(Widget* parent) : Widget(parent)
@@ -13,6 +14,16 @@ ListView::ListView(Widget* parent) : Widget(parent)
 void ListView::AddItem(const std::string& text)
 {
 	items.push_back(text);
+	scrollbar->SetRanges(GetHeight(), items.size() * 20.0);
+	Update();
+}
+
+void ListView::ClearItems()
+{
+	items.clear();
+	selectedItem = 0;
+	scrollbar->SetPosition(0.0);
+	scrollbar->SetRanges(GetHeight(), 0.0);
 	Update();
 }
 
@@ -75,9 +86,10 @@ void ListView::OnPaint(Canvas* canvas)
 		{
 			if (index == selectedItem)
 			{
-				canvas->fillRect(Rect::xywh(x - 2.0, itemY, w, h), Colorf::fromRgba8(100, 100, 100));
+				canvas->fillRect(Rect::xywh(x - 2.0, itemY, w, h), Palette::Selected());
+				canvas->fillRect(Rect::xywh(x - 2.0, itemY, 3.0, h), Palette::Signal());
 			}
-			canvas->drawText(Point(x, y + 15.0), Colorf::fromRgba8(255, 255, 255), item);
+			canvas->drawText(Point(x + 4.0, y + 15.0), IsEnabled() ? Palette::Paper() : Palette::Dim(), item);
 		}
 		y += h;
 		index++;
@@ -88,8 +100,8 @@ void ListView::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
-	Colorf bordercolor = Colorf::fromRgba8(100, 100, 100);
-	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(38, 38, 38));
+	Colorf bordercolor = Palette::Line();
+	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Palette::Panel());
 	canvas->fillRect(Rect::xywh(0.0, 0.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, h - 1.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, 0.0, 1.0, h - 0.0), bordercolor);

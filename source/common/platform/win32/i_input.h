@@ -75,6 +75,10 @@ public:
 
 	virtual void Grab() = 0;
 	virtual void Ungrab() = 0;
+	// Grabbing can fail - raw input registers with RIDEV_CAPTUREMOUSE, which
+	// requires the window to be in the foreground at that instant. The caller
+	// needs to know, otherwise it records the mouse as grabbed when it is not.
+	virtual bool IsGrabbed() const = 0;
 
 protected:
 	void WheelMoved(int axis, int wheelmove);

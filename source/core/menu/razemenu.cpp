@@ -147,7 +147,7 @@ bool M_SetSpecialMenu(FName& menu, int param)
 			NewGameStartupInfo.Level = 0;
 		}
 		NewGameStartupInfo.Skill = gDefaultSkill;
-		return true;
+		return gi->MenuChanging(menu);	// the game sees the chosen episode
 
 	case NAME_Startgame:
 		NewGameStartupInfo.Skill = param;
@@ -181,7 +181,23 @@ bool M_SetSpecialMenu(FName& menu, int param)
 }
 
 	// End of special checks
-	return true;
+	return gi->MenuChanging(menu);
+}
+
+//=============================================================================
+//
+// A menu was drawn: the game may draw over it (EDuke32's EVENT_DISPLAYMENUREST).
+//
+//=============================================================================
+
+void System_MenuDrawn(DMenu* menu)
+{
+	if (!menu) return;
+	// The menu's name is in its descriptor, a script field of the list and option menus.
+	auto field = dyn_cast<PField>(menu->GetClass()->FindSymbol("mDesc", true));
+	if (!field) return;
+	auto desc = *(DMenuDescriptor**)((uint8_t*)menu + field->Offset);
+	if (desc) gi->MenuDrawn(desc->mMenuName, true);
 }
 
 //=============================================================================
@@ -228,21 +244,25 @@ void System_MenuDim()
 //
 //=============================================================================
 
+// openmenuparam <menu> <param>: a menu opened as choosing an item would open it
+// (SkillMenu <episode>, StartGame <skill>), for driving the menus from a script.
+CCMD(openmenuparam)
+{
+	if (argv.argc() < 3)
+	{
+		Printf("Usage: openmenuparam <menu> <param>\n");
+		return;
+	}
+	M_StartControlPanel(true);
+	M_SetMenu(argv[1], (int)strtol(argv[2], nullptr, 0));
+}
+
 CCMD(menu_quit)
 {	// F10
-
-	M_StartControlPanel(true);
-
-	FString EndString;
-	EndString << GStrings.GetString("CONFIRM_QUITMSG") << "\n\n" << GStrings.GetString("PRESSYN");
-
-	DMenu* newmenu = CreateMessageBoxMenu(CurrentMenu, EndString.GetChars(), 0, false, NAME_None, []()
-		{
-            M_ClearMenus();
-			gi->ExitFromMenu();
-		});
-
-	M_ActivateMenu(newmenu);
+	// Quit means quit. The confirmation is one more keypress between wanting to
+	// stop and stopping, dozens of times an hour while iterating on lighting.
+	M_ClearMenus();
+	gi->ExitFromMenu();
 }
 
 //=============================================================================

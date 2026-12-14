@@ -58,7 +58,7 @@ int ModelManager::DefineFrame(int modelid, const char* framename, int tilenum, i
     mframe.framenum = frm;
     mframe.skinnum = skinnum;
     mframe.smoothduration = smoothduration;
-    auto key = FrameMapKey(tileGetTextureID(tilenum), pal);
+    auto key = FrameMapKey(tilenum, max(pal, 0));
     frameMap.Insert(key, mframe);
     return key;
 }
@@ -152,9 +152,18 @@ int ModelManager::UndefineTile(int tile)
     // delete all entries from the map that reference this tile
     for (int i = 0; i < MAXPALOOKUPS; i++)
     {
-        frameMap.Remove(FrameMapKey(tileGetTextureID(tile), i));
+        frameMap.Remove(FrameMapKey(tile, i));
     }
     return 0;
+}
+
+ModelTileFrame* ModelManager::GetModel(FTextureID texid, int pal)
+{
+    if (frameMap.CountUsed() == 0) return nullptr;
+    const int tile = texid.GetIndex() - firstarttile;
+    if (tile < 0 || tile > maxarttile) return nullptr;
+    auto p = pal > 0 ? frameMap.CheckKey(FrameMapKey(tile, pal)) : nullptr;
+    return p ? p : frameMap.CheckKey(FrameMapKey(tile, 0));
 }
 
 int ModelManager::UndefineModel(int modelid)

@@ -43,6 +43,7 @@ class GameInput
 	double turnheldtime;
 	double scaleAdjust;
 	bool syncinput;
+	bool slowFrame = false;		// last frame took longer than a tic
 	int WeaponToSend;
 	int dpad_lock;
 	int keymove;
@@ -87,14 +88,32 @@ public:
 	// Receives the current input scale from the engine's main loop.
 	void UpdateInputScale()
 	{
-		const double frac = I_GetInputFrac();
+		const double frac = I_GetInputFrac();	// frame length, in tics
+		// Unsynchronised input turns the view directly once per frame, but
+		// processMovement only does that while scaleAdjust < 1 - that is,
+		// while a frame is shorter than a tic. Below the tic rate the branch
+		// never runs and mouse look is silently dropped, while keyboard
+		// turning survives because held buttons are re-read every tic.
+		// Synchronised input applies angles through the tic system instead
+		// and works at any frame rate, so fall back to it.
+		// Hysteresis: sitting exactly on the tic boundary, a bare threshold
+		// flips the input mode every single frame, which spams the log and
+		// keeps swapping how the view is turned while the player is aiming.
+		const bool wasSlow = slowFrame;
+		slowFrame = wasSlow ? (frac >= 0.8) : (frac >= 1.0);
+		if (slowFrame != wasSlow)
+		{
+			Printf("input: %s (frame %.2f tics)\n", slowFrame
+				? "frame slower than a tic - using synchronised input so mouse look survives"
+				: "frame faster than a tic - unsynchronised input", frac);
+		}
 		scaleAdjust = !SyncInput() ? frac : 1;
 	}
 
 	// Handling of whether to allow unsynchronised input.
 	bool SyncInput()
 	{
-		return syncinput || cl_syncinput || cl_capfps;
+		return syncinput || cl_syncinput || cl_capfps || slowFrame;
 	}
 	void ForceInputSync(const int pnum)
 	{

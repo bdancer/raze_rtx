@@ -48,6 +48,7 @@
 #include "findfile.h"
 #include "engineerrors.h"
 #include "fs_findfile.h"
+#include "launcher/launchermods.h"
 
 static const char* res_exts[] = { ".grp", ".zip", ".pk3", ".pk4", ".7z", ".pk7", ".rff"};
 
@@ -247,6 +248,15 @@ TArray<FString> CollectSearchPaths()
 				}
 			}
 		}
+	}
+	// The launcher's mod folders and their subfolders: games found there (D.C.,
+	// Nuclear Winter, NAM, ...) join the game list like any other.
+	for (auto& root : LauncherModPaths())
+	{
+		FString nice = NicePath(root.GetChars());
+		if (nice.IsEmpty()) continue;
+		AddSearchPath(searchpaths, nice.GetChars());
+		CollectSubdirectories(searchpaths, (nice + "/*").GetChars());
 	}
 	// Unify and remove trailing slashes
 	for (auto &str : searchpaths)

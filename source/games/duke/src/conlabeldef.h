@@ -343,6 +343,8 @@ LABELS userdefslabels[]=
  { "m_marker", USERDEFS_M_MARKER, 0, 0 },
  { "marker", USERDEFS_MARKER, 0, 0 },
  { "mouseflip", USERDEFS_MOUSEFLIP, 0, 0 },
+ { "m_origin_x", USERDEFS_M_ORIGIN_X, 0, 0 },
+ { "m_origin_y", USERDEFS_M_ORIGIN_Y, 0, 0 },
 
   { "", -1, 0, 0  }	// END OF LIST
 

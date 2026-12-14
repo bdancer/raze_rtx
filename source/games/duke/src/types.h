@@ -377,6 +377,13 @@ public:
 		cursector = sect;
 	}
 
+	// Duke clips and floor-snaps against cursector, not the actor's sector, so
+	// a teleport that only moved the actor was undone on the next tic.
+	void SyncSectorAfterTeleport(sectortype* sect) override
+	{
+		if (sect) cursector = sect;
+	}
+
 	inline bool insector() const
 	{
 		return cursector != nullptr;

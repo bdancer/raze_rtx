@@ -45,6 +45,8 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 #include "interpolate.h"
 #include "razefont.h"
 #include "startscreen.h"
+#include "gamevar.h"
+#include "conext.h"
 
 BEGIN_DUKE_NS
 
@@ -133,6 +135,14 @@ void GameInterface::DrawBackground()
 	twod->ClearScreen();
 	auto tex = TexMan.FindGameTexture("MENUSCREEN");
 	if (!tex) return;
+	if (IsGameEvent(EVENT_GETMENUTILE))
+	{
+		// EDuke32's EVENT_GETMENUTILE: a script's own picture behind the menus
+		const int tile = legacyTileNum(tex->GetID());
+		const int pick = OnEventWithReturn(EVENT_GETMENUTILE, screenpeek, nullptr, tile);
+		if (pick != tile)
+			if (auto other = TexMan.GetGameTexture(tileGetTextureID(pick), true)) tex = other;
+	}
 	PalEntry color = 0xff808080;
 	if (!hud_bgstretch)
 		DrawTexture(twod, tex, 0, 0, DTA_FullscreenEx, FSMode_ScaleToFit43, DTA_Color, color, TAG_DONE);
@@ -189,8 +199,13 @@ void V_AddBlend (float r, float g, float b, float a, float v_blend[4])
  //
  //---------------------------------------------------------------------------
 
+// Clean footage (tools/record_showcase.py): no weapon, no pain or pickup
+// tint over the frame. Not saved.
+CVAR(Bool, rtx_cleanview, false, 0)
+
  void drawweapon(double interpfrac)
  {
+	 if (rtx_cleanview) return;
 	 auto pp = getPlayer(screenpeek);
 	 if (!isRR() && pp->newOwner != nullptr)
 		 cameratext(pp->newOwner);
@@ -224,6 +239,7 @@ void drawoverlays(double interpfrac)
 	{
 		V_AddBlend(0, 63, 0, float(pp->loogcnt >> 1), blend);
 	}
+	if (rtx_cleanview) blend[3] = 0;
 	if (blend[3])
 	{
 		// result must be multiplied by 4 and normalised to 255. (4*255 = 1020)
@@ -277,8 +293,15 @@ void drawoverlays(double interpfrac)
 		auto offsets = pp->getCrosshairOffsets(interpfrac);
 		DrawCrosshair(pp->last_extra, offsets.first.X, offsets.first.Y + (pp->over_shoulder_on ? 2.5 : 0), isRR() ? 0.5 : 1, offsets.second);
 	}
+	OnEvent(EVENT_DISPLAYREST, screenpeek, pp->GetActor(), -1);	// a script's own HUD (EDuke32)
 
-	if (paused == 2)
+#ifdef _WIN32
+	bool RTXEditorWantsNativeMouse();	// hide the pause banner while editing
+	bool editorActive = RTXEditorWantsNativeMouse();
+#else
+	bool editorActive = false;
+#endif
+	if (paused == 2 && !editorActive)
 	{
 		double x = 160, y = 100;
 		double scale = isRR() ? 0.4 : 1.;

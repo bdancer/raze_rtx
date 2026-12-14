@@ -7,6 +7,8 @@
 extern bool help_disabled;
 
 extern FNewGameStartup NewGameStartupInfo;
+class DMenu;
+void System_MenuDrawn(DMenu* menu);
 void M_StartupEpisodeMenu(FNewGameStartup *gs);
 void M_StartupSkillMenu(FNewGameStartup *gs);
 void SetDefaultMenuColors();

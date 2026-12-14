@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cmath>
+#include "core/palette.h"
 #include "widgets/lineedit/lineedit.h"
 #include "core/utf8reader.h"
 #include "core/colorf.h"
@@ -869,6 +871,17 @@ void LineEdit::UpdateTextClipping()
 	}
 }
 
+// The line of text centred in the box (it sat at the top, too high in a tall box), and the text kept clear of the cursor in front of it.
+static const double TextX = 4.0;
+static VerticalTextPosition CenteredLine(VerticalTextPosition v, double height)
+{
+	// A quarter of the descent lower than the plain centre: the capitals are what
+	// the eye centres, and the descent below them made the text look high.
+	const double dy = std::floor((height - (v.bottom - v.top)) * 0.5 + (v.bottom - v.baseline) * 0.25 + 0.5) - v.top;
+	v.top += dy; v.baseline += dy; v.bottom += dy;
+	return v;
+}
+
 Rect LineEdit::GetCursorRect()
 {
 	Canvas* canvas = GetCanvas();
@@ -888,7 +901,7 @@ Rect LineEdit::GetCursorRect()
 	Size text_size_before_cursor = canvas->measureText(clipped_text).size();
 
 	Rect cursor_rect;
-	cursor_rect.x = text_size_before_cursor.width;
+	cursor_rect.x = text_size_before_cursor.width + TextX - 3.0;	// two pixels clear of the next letter
 	cursor_rect.width = 1.0f;
 
 	cursor_rect.y = vertical_text_align.top;
@@ -911,7 +924,7 @@ Rect LineEdit::GetSelectionRect()
 	Size text_size_selection = canvas->measureText(txt_selected).size();
 
 	Rect selection_rect;
-	selection_rect.x = text_size_before_selection.width;
+	selection_rect.x = text_size_before_selection.width + TextX;
 	selection_rect.width = text_size_selection.width;
 	selection_rect.y = vertical_text_align.top;
 	selection_rect.height = vertical_text_align.bottom - vertical_text_align.top;
@@ -960,7 +973,7 @@ void LineEdit::OnGeometryChanged()
 {
 	Canvas* canvas = GetCanvas();
 
-	vertical_text_align = canvas->verticalTextAlign();
+	vertical_text_align = CenteredLine(canvas->verticalTextAlign(), GetHeight());
 
 	clip_start_offset = 0;
 	cursor_pos = 0;
@@ -1071,8 +1084,8 @@ void LineEdit::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
-	Colorf bordercolor = Colorf::fromRgba8(100, 100, 100);
-	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(38, 38, 38));
+	Colorf bordercolor = HasFocus() ? Palette::Signal() : Palette::Graphite();
+	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Palette::Panel());
 	canvas->fillRect(Rect::xywh(0.0, 0.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, h - 1.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, 0.0, 1.0, h - 0.0), bordercolor);
@@ -1081,6 +1094,7 @@ void LineEdit::OnPaintFrame(Canvas* canvas)
 
 void LineEdit::OnPaint(Canvas* canvas)
 {
+	vertical_text_align = CenteredLine(canvas->verticalTextAlign(), GetHeight());
 	std::string txt_before = GetVisibleTextBeforeSelection();
 	std::string txt_selected = GetVisibleSelectedText();
 	std::string txt_after = GetVisibleTextAfterSelection();
@@ -1094,6 +1108,9 @@ void LineEdit::OnPaint(Canvas* canvas)
 			txt_after = CreatePassword(UTF8Reader::utf8_length(txt_after));
 	}
 
+	if (text.empty() && !placeholder.empty())
+		canvas->drawText(Point(TextX, vertical_text_align.baseline), Palette::Dim(), placeholder);
+
 	Size size_before = canvas->measureText(txt_before).size();
 	Size size_selected = canvas->measureText(txt_selected).size();
 
@@ -1101,21 +1118,21 @@ void LineEdit::OnPaint(Canvas* canvas)
 	{
 		// Draw selection box.
 		Rect selection_rect = GetSelectionRect();
-		canvas->fillRect(selection_rect, HasFocus() ? Colorf::fromRgba8(100, 100, 100) : Colorf::fromRgba8(68, 68, 68));
+		canvas->fillRect(selection_rect, HasFocus() ? Palette::Graphite() : Palette::Line());
 	}
 
 	// Draw text before selection
 	if (!txt_before.empty())
 	{
-		canvas->drawText(Point(0.0, canvas->verticalTextAlign().baseline), Colorf::fromRgba8(255, 255, 255), txt_before);
+		canvas->drawText(Point(TextX, vertical_text_align.baseline), Palette::Paper(), txt_before);
 	}
 	if (!txt_selected.empty())
 	{
-		canvas->drawText(Point(size_before.width, canvas->verticalTextAlign().baseline), Colorf::fromRgba8(255, 255, 255), txt_selected);
+		canvas->drawText(Point(TextX + size_before.width, vertical_text_align.baseline), Palette::Paper(), txt_selected);
 	}
 	if (!txt_after.empty())
 	{
-		canvas->drawText(Point(size_before.width + size_selected.width, canvas->verticalTextAlign().baseline), Colorf::fromRgba8(255, 255, 255), txt_after);
+		canvas->drawText(Point(TextX + size_before.width + size_selected.width, vertical_text_align.baseline), Palette::Paper(), txt_after);
 	}
 
 	// draw cursor
@@ -1124,7 +1141,7 @@ void LineEdit::OnPaint(Canvas* canvas)
 		if (cursor_blink_visible)
 		{
 			Rect cursor_rect = GetCursorRect();
-			canvas->fillRect(cursor_rect, Colorf::fromRgba8(255, 255, 255));
+			canvas->fillRect(cursor_rect, Palette::Paper());
 		}
 	}
 }

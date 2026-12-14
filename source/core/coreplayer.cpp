@@ -22,6 +22,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 //------------------------------------------------------------------------- 
 
 #include "gameinput.h"
+#include "mapinfo.h"
+#include "gamestate.h"
+#include "cmdlib.h"
+#include "i_time.h"
+#include "c_cvars.h"
 
 
 //---------------------------------------------------------------------------
@@ -397,4 +402,284 @@ CCMD(warptocoords)
 		if (argv.argc() > 5) pActor->spr.Angles.Pitch = DAngle::fromDeg(atof(argv[5]));
 		pActor->backuploc();
 	}
+}
+
+
+//---------------------------------------------------------------------------
+//
+// Records where the console player is standing, and how the ray tracer is
+// configured, to <progdir>rtx/state.json a few times a second. The annotation
+// tool reads it when a frame is captured, so a marked-up screenshot carries
+// the exact spot it was taken from and warptocoords can put the player back
+// there afterwards.
+//
+//---------------------------------------------------------------------------
+
+// Whether it rains on this floor: the level has rain, and the sector's ceiling
+// is the sky. A level has rain when drips fall from its sky (E4L1 is full of
+// them); a drip under a roof is a leak, and a level with only those is dry.
+bool RTXSectorRainedOn(int sectnum)
+{
+	if (!validSectorIndex(sectnum) || !(sector[sectnum].ceilingstat & CSTAT_SECTOR_SKY)) return false;
+	// Looked at again every second, not once per level: the first floors are
+	// captured before the level's actors have spawned.
+	static uint64_t checked = 0;
+	static bool rains = false;
+	const uint64_t now = I_msTime();
+	if (now - checked > 1000)
+	{
+		checked = now;
+		static const FName drip("DukeWaterDrip");
+		int n = 0;
+		for (auto& sect : sector)
+		{
+			if (!(sect.ceilingstat & CSTAT_SECTOR_SKY)) continue;
+			TSectIterator<DCoreActor> it(&sect);
+			while (auto act = it.Next())
+				if (act->GetClass()->TypeName == drip) n++;
+		}
+		rains = n >= 4;
+	}
+	return rains;
+}
+
+// The ray tracer keys per-surface edits by map, since Build indices only
+// mean anything within one.
+const char* RTXCurrentMapLabel()
+{
+	if (!currentLevel) return "";
+	// A user map's label is the same "User Map" for every one of them, so
+	// per-level settings and surface edits of one landed on all the others.
+	// Its own name (the map file, without folders or extension) tells them apart.
+	if (currentLevel->flags & MI_USERMAP)
+	{
+		static FString name;
+		FString f = currentLevel->fileName;
+		f.Substitute("\\", "/");
+		const ptrdiff_t slash = f.LastIndexOf('/');
+		if (slash >= 0) f = f.Mid(slash + 1);
+		const ptrdiff_t dot = f.LastIndexOf('.');
+		if (dot > 0) f.Truncate(dot);
+		name = f.MakeUpper();
+		return name.GetChars();
+	}
+	return currentLevel->LabelName();
+}
+
+CVAR(Bool, rtx_statefile, true, CVAR_ARCHIVE)
+
+// Console commands dropped into <progdir>rtx/command.txt by the tools are run
+// on the next tic and the file is removed. Reproducing a reported problem
+// means driving the running session - taking a snapshot, changing a setting -
+// and every other route to that steals the window focus from whoever is
+// playing.
+CVAR(Bool, rtx_cmdfile, true, CVAR_ARCHIVE)
+
+static void RunRTXCommandFile()
+{
+	if (!rtx_cmdfile) return;
+
+	FString path = progdir + "rtx/command.txt";
+	FILE* f = fopen(path.GetChars(), "rb");
+	if (!f) return;
+
+	FString text;
+	char buf[512];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof(buf) - 1, f)) > 0)
+	{
+		buf[n] = 0;
+		text += buf;
+	}
+	fclose(f);
+	// Removed before running: a command that changes level must not be able to
+	// find its own request still sitting there and repeat forever.
+	remove(path.GetChars());
+
+	TArray<FString> lines;
+	text.Split(lines, "\n");
+	for (auto& line : lines)
+	{
+		line.StripLeftRight();
+		if (line.IsEmpty() || line[0] == '#') continue;
+		Printf("rtx cmd: %s\n", line.GetChars());
+		AddCommandString(line.GetChars());
+	}
+}
+
+static const char* const RTStateCVars[] = {
+	"d3d12_rt_mode", "d3d12_rt_bounces", "d3d12_rt_light_samples", "d3d12_rt_sky_samples",
+	"d3d12_rt_clamp", "d3d12_rt_exposure", "d3d12_rt_ambient", "d3d12_rt_emissive",
+	"d3d12_rt_sprite_emissive", "d3d12_rt_muzzle_radius", "d3d12_rt_auto_emissive",
+	"d3d12_rt_hdri_scale", "d3d12_rt_sky", "d3d12_rt_skyseal", "d3d12_rt_accum",
+	"d3d12_rt_dlss", "d3d12_rt_editor",
+};
+
+void RTXWriteStateFile()
+{
+	static uint64_t lastwrite = 0;
+	const uint64_t now = I_msTime();
+	if (now - lastwrite < 250) return;
+	lastwrite = now;
+
+	RunRTXCommandFile();
+
+	if (!rtx_statefile || gamestate != GS_LEVEL) return;
+
+	const auto p = PlayerArray[myconnectindex];
+	if (!p) return;
+	const auto pActor = p->GetActor();
+	if (!pActor) return;
+
+	const DVector3 pos = pActor->spr.pos;
+	const double yaw = pActor->spr.Angles.Yaw.Degrees();
+	const double pitch = pActor->spr.Angles.Pitch.Degrees();
+
+	FString out;
+	out += "{\n";
+	out.AppendFormat("  \"map\": \"%s\",\n", currentLevel ? currentLevel->LabelName() : "");
+	out.AppendFormat("  \"title\": \"%s\",\n", currentLevel ? currentLevel->DisplayName() : "");
+	out.AppendFormat("  \"pos\": [%.4f, %.4f, %.4f],\n", pos.X, pos.Y, pos.Z);
+	out.AppendFormat("  \"yaw\": %.4f,\n", yaw);
+	out.AppendFormat("  \"pitch\": %.4f,\n", pitch);
+	out.AppendFormat("  \"view_yaw\": %.4f,\n", p->ViewAngles.Yaw.Degrees());
+	out.AppendFormat("  \"view_pitch\": %.4f,\n", p->ViewAngles.Pitch.Degrees());
+	out.AppendFormat("  \"sector\": %d,\n", pActor->sectno());
+	// Whether the playsim is advancing, and how far it has got. A frozen
+	// frame and a running one look alike under path tracing noise, so the
+	// editor is told outright rather than left to infer it.
+	{
+		extern bool RTXPlaysimIsFrozen();
+		extern int gametic;
+		extern int RTXPlaysimTicCount();
+		out.AppendFormat("  \"gametic\": %d,\n", gametic);
+		out.AppendFormat("  \"simtic\": %d,\n", RTXPlaysimTicCount());
+		out.AppendFormat("  \"frozen\": %s,\n", RTXPlaysimIsFrozen() ? "true" : "false");
+	}
+	out.AppendFormat("  \"warp\": \"rtx_warpto %.4f %.4f %.4f %.4f %.4f %d\",\n",
+		pos.X, pos.Y, pos.Z, yaw, pitch, pActor->sectno());
+	// What the in-game editor has selected, and what the renderer is doing with
+	// it. Published so a surface being looked at can be named exactly rather
+	// than described - "the wall on the left" is not a name, and hundreds of
+	// polygons share any given texture.
+	{
+		extern FString RTXSelectionJson();
+		extern FString RTXSceneJson();
+		FString sel = RTXSelectionJson();
+		if (sel.IsNotEmpty()) out.AppendFormat("  \"selection\": %s,\n", sel.GetChars());
+		FString scene = RTXSceneJson();
+		if (scene.IsNotEmpty()) out.AppendFormat("  \"scene\": %s,\n", scene.GetChars());
+	}
+	out += "  \"cvars\": {\n";
+	for (size_t i = 0; i < countof(RTStateCVars); i++)
+	{
+		FBaseCVar* cv = FindCVar(RTStateCVars[i], nullptr);
+		out.AppendFormat("    \"%s\": \"%s\"%s\n", RTStateCVars[i],
+			cv ? cv->GetHumanString() : "", i + 1 < countof(RTStateCVars) ? "," : "");
+	}
+	out += "  }\n}\n";
+
+	// Written whole to a temporary first: the reader must never catch a
+	// half-written file.
+	FString dir = progdir + "rtx";
+	CreatePath(dir.GetChars());
+	FString tmp = progdir + "rtx/state.tmp";
+	FString path = progdir + "rtx/state.json";
+	FILE* f = fopen(tmp.GetChars(), "wb");
+	if (!f) return;
+	fwrite(out.GetChars(), 1, out.Len(), f);
+	fclose(f);
+	remove(path.GetChars());
+	rename(tmp.GetChars(), path.GetChars());
+}
+
+
+//---------------------------------------------------------------------------
+//
+// Puts the player back on a position recorded in rtx/state.json.
+//
+// warptocoords assigns spr.pos directly and leaves the actor linked to the
+// sector it started in, so the player arrives at the right coordinates in the
+// wrong sector - the view is drawn from somewhere else entirely and the actor
+// is left hanging in the air until something re-links it. SetActor moves it
+// and updates the sector, which is what reproducing a position needs.
+//
+//---------------------------------------------------------------------------
+
+CCMD(rtx_warpto)
+{
+	if (argv.argc() < 4)
+	{
+		Printf("rtx_warpto <x> <y> <z> [yaw] [pitch] [sector]: return to a position from rtx/state.json\n");
+		return;
+	}
+	if (gamestate != GS_LEVEL)
+	{
+		Printf("rtx_warpto: must be in a level\n");
+		return;
+	}
+	const auto p = PlayerArray[myconnectindex];
+	const auto pActor = p ? p->GetActor() : nullptr;
+	if (!pActor)
+	{
+		Printf("rtx_warpto: no player actor\n");
+		return;
+	}
+
+	const DVector3 dest(atof(argv[1]), atof(argv[2]), atof(argv[3]));
+
+	// Build stacks sectors at the same x/y, so the destination is ambiguous
+	// until the sector is known. SetActor resolves it with a 2D search from
+	// wherever the player currently stands: arriving from a start point 600
+	// units higher, that picks a sector on the wrong level and the player is
+	// clamped to its floor - left standing in mid-air. Link the recorded
+	// sector first, then move within it, and let updatesectorz confirm.
+	// Already there: moving anyway re-resolves the sector and can land the
+	// player in a different one than the recording, which is the whole thing
+	// this is meant to reproduce.
+	if ((pActor->spr.pos - dest).Length() > 4.0)
+	{
+		if (argv.argc() > 6)
+		{
+			const int sectnum = atoi(argv[6]);
+			if (sectnum >= 0 && sectnum < (int)sector.Size())
+				ChangeActorSect(pActor, &sector[sectnum]);
+		}
+		SetActorZ(pActor, dest);
+		// Same reason rtx_place has to do this: the game keeps its own idea of
+		// which sector the player is in, and moving the actor does not update
+		// it. Left stale, the next tic clips against the old sector and drags
+		// the player into it - here that meant arriving 616 units above the
+		// street, standing on the floor of a sector stacked over it. This is
+		// the second placement path; only the other one had been fixed.
+		p->SyncSectorAfterTeleport(pActor->sector());
+	}
+	if (argv.argc() > 4) pActor->spr.Angles.Yaw = DAngle::fromDeg(atof(argv[4]));
+	if (argv.argc() > 5) pActor->spr.Angles.Pitch = DAngle::fromDeg(atof(argv[5]));
+	// The view angles are an offset from the actor's, so stale ones aim the
+	// camera somewhere other than the recorded direction.
+	p->ViewAngles.Yaw = nullAngle;
+	p->ViewAngles.Pitch = nullAngle;
+	p->ViewAngles.Roll = nullAngle;
+	pActor->backuploc();
+	Printf("rtx_warpto: %.2f %.2f %.2f yaw %.2f pitch %.2f sector %d\n",
+		pActor->spr.pos.X, pActor->spr.pos.Y, pActor->spr.pos.Z,
+		pActor->spr.Angles.Yaw.Degrees(), pActor->spr.Angles.Pitch.Degrees(),
+		pActor->sectno());
+}
+
+// Reports where the player actually ended up, for verifying a reproduction.
+CCMD(rtx_where)
+{
+	const auto p = PlayerArray[myconnectindex];
+	const auto pActor = p ? p->GetActor() : nullptr;
+	if (!pActor || gamestate != GS_LEVEL)
+	{
+		Printf("rtx_where: not in a level\n");
+		return;
+	}
+	Printf("rtx_where: %.4f %.4f %.4f yaw %.4f pitch %.4f sector %d\n",
+		pActor->spr.pos.X, pActor->spr.pos.Y, pActor->spr.pos.Z,
+		pActor->spr.Angles.Yaw.Degrees(), pActor->spr.Angles.Pitch.Degrees(),
+		pActor->sectno());
 }

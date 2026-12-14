@@ -47,6 +47,7 @@
 #ifdef HAVE_VULKAN
 #include "win32vulkanvideo.h"
 #endif
+#include "win32d3d12video.h"
 #include "engineerrors.h"
 #include "i_system.h"
 #include "i_mainwindow.h"
@@ -72,11 +73,13 @@ void I_ShutdownGraphics ()
 		delete Video, Video = NULL;
 }
 
+EXTERN_CVAR(Bool, i_nostealfocus)
+
 void I_InitGraphics ()
 {
 	// If the focus window is destroyed, it doesn't go back to the active window.
 	// (e.g. because the net pane was up, and a button on it had focus)
-	if (GetFocus() == NULL && GetActiveWindow() == mainwindow.GetHandle())
+	if (GetFocus() == NULL && GetActiveWindow() == mainwindow.GetHandle() && !i_nostealfocus)
 	{
 		// Make sure it's in the foreground and focused. (It probably is
 		// already foregrounded but may not be focused.)
@@ -106,6 +109,20 @@ void I_InitGraphics ()
 	}
 	else
 #endif
+	if (V_GetBackend() == 4)
+	{
+		// Direct3D 12 (RTX backend); fall back to OpenGL on failure.
+		try
+		{
+			Video = new Win32D3D12Video();
+		}
+		catch (std::exception &error)
+		{
+			Printf(TEXTCOLOR_RED "Initialization of Direct3D 12 failed: %s\n", error.what());
+			Video = new Win32GLVideo();
+		}
+	}
+	else
 	{
 		Video = new Win32GLVideo();
 	}

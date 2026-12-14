@@ -13,6 +13,8 @@ public:
 	ListView(Widget* parent = nullptr);
 
 	void AddItem(const std::string& text);
+	void ClearItems();
+	int GetItemCount() const { return (int)items.size(); }
 	int GetSelectedItem() const { return selectedItem; }
 	void SetSelectedItem(int index);
 	void ScrollToItem(int index);

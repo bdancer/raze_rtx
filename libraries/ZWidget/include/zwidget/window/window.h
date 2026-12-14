@@ -180,6 +180,10 @@ public:
 	virtual void SetCaptionColor(uint32_t bgra8) = 0;
 	virtual void SetCaptionTextColor(uint32_t bgra8) = 0;
 
+	// No OS title bar: the window draws its own. isCaption says which client points (in units) move
+	// the window. Only the Win32 backend does it; elsewhere the OS bar stays.
+	virtual void SetCustomCaption(std::function<bool(const Point& pos)> isCaption) { }
+
 	virtual void PresentBitmap(int width, int height, const uint32_t* pixels) = 0;
 
 	virtual std::string GetClipboardText() = 0;

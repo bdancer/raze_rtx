@@ -35,6 +35,8 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 #include "mapinfo.h"
 #include "texturemanager.h"
 #include "interpolate.h"
+#include "gamevar.h"
+#include "conext.h"
 
 BEGIN_DUKE_NS
 
@@ -43,6 +45,18 @@ BEGIN_DUKE_NS
 // 
 //
 //---------------------------------------------------------------------------
+
+void RunEventGame()
+{
+	if (!IsGameEvent(EVENT_GAME)) return;
+	DukeSpriteIterator it;
+	while (auto ac = it.Next())
+	{
+		double dist;
+		const int pnum = findplayer(ac, &dist);
+		OnEvent(EVENT_GAME, pnum, ac, int(dist / maptoworld));
+	}
+}
 
 void GameInterface::Ticker()
 {
@@ -83,6 +97,7 @@ void GameInterface::Ticker()
 		}
 
 		fi.think();
+		RunEventGame();
 
 		if (PlayClock & 4)
 		{

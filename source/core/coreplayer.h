@@ -40,6 +40,11 @@ public:
 	// All overridable methods.
 	virtual DCoreActor* GetActor() = 0;
 	virtual bool canSlopeTilt() const { return false; }
+	// Games may track the player's sector separately from the actor's. Moving
+	// the actor alone then leaves the movement code clipping against the old
+	// one, which drags the player back - so a teleport has to say where it
+	// went. Games without a second copy need do nothing.
+	virtual void SyncSectorAfterTeleport(sectortype*) {}
 	virtual unsigned getCrouchFlags() const = 0;
 	virtual double GetMaxInputVel() const = 0;
 	virtual const DVector2 GetInputVelocity() const { return actor->vel.XY(); }

@@ -245,6 +245,25 @@ cmd(shadeto) 				// 195
 cmd(ifplayersl) 			// 196
 cmd(endoflevel) 			// 197
 
+// EDuke32 additions (conext.h): appended so the commands above keep their numbers.
+cmd(gamearray)
+cmd(setarray)
+cmd(getarraysize)
+cmd(resizearray)
+cmd(whilevarn)
+cmd(whilevarvarn)
+cmd(shiftvarl)
+cmd(shiftvarr)
+cmda(defstate, state)
+cmd(redefinequote)
+cmd(qsprintf)
+cmd(readgamevar)
+cmd(savegamevar)
+cmd(screensound)
+cmd(rotatesprite)
+cmd(screentext)
+cmd(gametext)
+
 // RR Deer Huntin'. These are merely here for reference because the game is not supported.
 // cmd(iffindnewspot)
 // cmd(ifpupwind)

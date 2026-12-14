@@ -1,5 +1,6 @@
 
 #include "widgets/pushbutton/pushbutton.h"
+#include "core/palette.h"
 
 PushButton::PushButton(Widget* parent) : Widget(parent)
 {
@@ -29,12 +30,17 @@ void PushButton::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
-	Colorf bordercolor = Colorf::fromRgba8(100, 100, 100);
-	Colorf buttoncolor = Colorf::fromRgba8(68, 68, 68);
-	if (buttonDown)
-		buttoncolor = Colorf::fromRgba8(88, 88, 88);
+	Colorf bordercolor = Palette::Graphite();
+	Colorf buttoncolor = Palette::Ink();
+	if (primary && IsEnabled())
+	{
+		buttoncolor = buttonDown ? Palette::SignalDown() : hot ? Palette::SignalHot() : Palette::Signal();
+		bordercolor = buttoncolor;
+	}
+	else if (buttonDown)
+		buttoncolor = Palette::Selected();
 	else if (hot)
-		buttoncolor = Colorf::fromRgba8(78, 78, 78);
+		buttoncolor = Palette::Raise();
 	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), buttoncolor);
 	canvas->fillRect(Rect::xywh(0.0, 0.0, w, 1.0), bordercolor);
 	canvas->fillRect(Rect::xywh(0.0, h - 1.0, w, 1.0), bordercolor);
@@ -45,7 +51,7 @@ void PushButton::OnPaintFrame(Canvas* canvas)
 void PushButton::OnPaint(Canvas* canvas)
 {
 	Rect box = canvas->measureText(text);
-	canvas->drawText(Point((GetWidth() - box.width) * 0.5, GetHeight() - 5.0), Colorf::fromRgba8(255, 255, 255), text);
+	canvas->drawText(Point((GetWidth() - box.width) * 0.5, GetHeight() - 5.0), !IsEnabled() ? Palette::Dim() : primary ? Colorf::fromRgba8(255, 255, 255) : Palette::Paper(), text);
 }
 
 void PushButton::OnMouseMove(const Point& pos)
@@ -106,6 +112,7 @@ void PushButton::OnKeyUp(EInputKey key)
 
 void PushButton::Click()
 {
+	if (!IsEnabled()) return;
 	if (OnClick)
 		OnClick();
 }

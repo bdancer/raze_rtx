@@ -46,7 +46,14 @@
 #include "hw_models.h"
 #include "hw_viewpointbuffer.h"
 #include "hw_voxels.h"
+#include "coreplayer.h"
+#include "d_net.h"
 #include "buildtiles.h"
+#include "model_md3.h"
+#include "models/modeldata.h"
+#include "palette.h"
+#include "i_time.h"
+#include "gamefuncs.h"
 
 //==========================================================================
 //
@@ -117,8 +124,21 @@ void HWSprite::DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent)
 	{
 		state.SetMaterial(texture, UF_Texture, 0, CLAMP_XY, TRANSLATION(Translation_Remap + curbasepal, palette).index(), -1);
 		state.SetNormal(0, 0, 0);
-
-
+		// The ray tracer needs to know whose sprite this is. Effects spawned
+		// by the player firing - the muzzle flash and its spark - ride along
+		// with the camera, so treating them as world lights washes out
+		// whatever the player is facing. Ownership identifies them exactly;
+		// a distance test cannot, because a fire the player stands next to
+		// is just as close.
+		const auto viewPlayer = PlayerArray[myconnectindex];
+		const bool viewOwned = Sprite && viewPlayer && Sprite->ownerActor &&
+			Sprite->ownerActor == viewPlayer->GetActor();
+		state.SetSpriteDraw(true, viewOwned);
+		// Which actor this billboard belongs to. A tile number alone does not
+		// say what a sprite is, and animation frames often have no name at all.
+		const char* spriteClass = Sprite && Sprite->ownerActor
+			? Sprite->ownerActor->GetClass()->TypeName.GetChars() : nullptr;
+		state.SetSpriteClass(spriteClass, Sprite ? Sprite->ownerActor : nullptr);
 		if (screen->BuffersArePersistent())
 		{
 			CreateVertices(di);
@@ -141,6 +161,8 @@ void HWSprite::DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent)
 				state.SetTextureMode(TM_NORMAL);
 			}
 		}
+		state.SetSpriteDraw(false);
+		state.SetSpriteClass(nullptr);
 	}
 	else
 	{
@@ -165,7 +187,7 @@ void HWSprite::DrawSprite(HWDrawInfo* di, FRenderState& state, bool translucent)
 		}
 		else
 		{
-			//RenderModel(&renderer, x, y, z, modelframe, actor, di->Viewpoint.TicFrac);
+			DrawModel(di, state);
 		}
 		state.SetObjectColor(0xffffffff);
 		state.SetVertexBuffer(screen->mVertexData);
@@ -542,4 +564,295 @@ bool HWSprite::ProcessVoxel(HWDrawInfo* di, voxmodel_t* vox, tspritetype* spr, s
 	depth = (float)((x - vp.Pos.X) * vp.TanCos + (y - vp.Pos.Y) * vp.TanSin);
 	PutSprite(di, spriteHasTranslucency(Sprite));
 	return true;
+}
+
+//==========================================================================
+//
+// High Resolution Pack models (MD3) in place of sprites.
+//
+// Raze parses the .def model blocks into modelManager but never drew them.
+// The pose is computed here on the CPU and drawn as plain textured
+// triangles from the sprite vertex stream, so it needs no model shaders and
+// the ray tracer captures it like any other draw: with its skin, in the
+// acceleration structure for camera and shadow rays alike, and with motion
+// from frame to frame keyed on the actor (vertex counts never change
+// between an MD3's frames).
+//
+// Placement follows EDuke32's md3draw: model units (x forward, y left, z
+// up) times 0.64 x the def's scale x the sprite's repeat; zadd and yoffset
+// are in model units; the model's z = 0 stands at the sprite's z, half the
+// tile lower for a centred sprite. Animation is EDuke32's too: the tile picks
+// a frame, an "anim" starting at that frame plays from when the actor first
+// showed it, blended between neighbouring frames.
+//
+//==========================================================================
+
+// Beyond this distance an actor keeps its sprite. The ray tracer takes in
+// every actor in the level each frame, near or not, and models are hundreds to
+// thousands of triangles each: E1L1 went from 22k to 170k triangles, most of
+// them rooms away. Far off, a model covers a few pixels anyway. 0 = no limit.
+#ifdef _WIN32
+bool RTXTextureEmits(FTextureID tex);	// the D3D12 path tracer: an authored light
+#else
+static bool RTXTextureEmits(FTextureID) { return false; }
+#endif
+
+CVARD(Float, hw_models_behind, 384.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "behind the camera, models only this close (map units); -1 = no limit")
+CVARD(Bool, hw_models_unseen, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "pose models the camera cannot see too (ray tracing captures the whole map); off = their sprite stands in")
+CVARD(Float, hw_models_light_distance, 2048.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "a glowing model stays a model, seen or not, only this close (map units); 0 = everywhere")
+CVARD(Float, hw_models_distance, 1024.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "draw HD-pack models only this close (map units), sprites beyond; 0 = everywhere")
+
+static void ModelAnimFrames(const ModelDescriptor& md, const ModelTileFrame& pt, DCoreActor* actor, int& f0, int& f1, float& inter)
+{
+	f0 = f1 = pt.framenum;
+	inter = 0;
+	const ModelAnimation* anim = nullptr;
+	for (auto& a : md.anims)
+		if (a.startframe == pt.framenum) { anim = &a; break; }
+	if (!anim || !actor || anim->fpssc <= 0 || anim->endframe < anim->startframe) return;
+
+	const uint32_t now = (uint32_t)I_msTime();
+	if (actor->sprext.mdanimcur != anim->startframe)
+	{
+		actor->sprext.mdanimcur = (int16_t)anim->startframe;
+		actor->sprext.mdanimtims = now;
+	}
+	if (actor->sprext.renderflags & SPREXT_NOMDANIM) return;
+	const int64_t len = int64_t(anim->endframe + 1 - anim->startframe) << 16;
+	int64_t t = int64_t(uint32_t(now - actor->sprext.mdanimtims)) * anim->fpssc;	// 16.16 frames
+	if (anim->flags & 1) t = min(t, len - 65536);		// one-shot: hold the last frame
+	else t %= len;
+	f0 = anim->startframe + int(t >> 16);
+	f1 = f0 < anim->endframe ? f0 + 1 : ((anim->flags & 1) ? f0 : anim->startframe);
+	inter = float(t & 65535) / 65536.f;
+}
+
+// EDuke32's mdloadskin priorities: this palette before palette 0, this skin
+// number before skin 0, this surface before any. Glow maps only come as
+// such, and only for their own surface.
+static FGameTexture* ModelSkin(const ModelDescriptor& md, int pal, int skinnum, int surf, bool glow)
+{
+	const ModelSkinDef* best = nullptr;
+	int bestScore = -1;
+	for (auto& sk : md.skins)
+	{
+		bool palHit, pal0;
+		if (glow) { palHit = sk.palette == GLOWPAL; pal0 = false; if (!palHit || sk.surfnum != surf) continue; }
+		else { palHit = sk.palette == pal; pal0 = sk.palette == 0; }
+		if (!palHit && !pal0) continue;
+		const bool num = sk.skinnum == skinnum, num0 = sk.skinnum == 0, s = sk.surfnum == surf;
+		int score = -1;
+		if (palHit && num && s) score = 7;
+		else if (pal0 && num && s) score = 6;
+		else if (palHit && num0 && s) score = 5;
+		else if (pal0 && num0 && s) score = 4;
+		else if (pal0 && num) score = 2;
+		else if (palHit && num0) score = 1;
+		else if (pal0 && num0) score = 0;
+		if (score > bestScore) { bestScore = score; best = &sk; }
+	}
+	return best ? TexMan.GetGameTexture(best->texture, true) : nullptr;
+}
+
+static FMD3Model* SpriteModel(const tspritetype* spr, ModelDescriptor** desc = nullptr, ModelTileFrame** frame = nullptr)
+{
+	auto pt = modelManager.GetModel(spr->spritetexture(), spr->pal);
+	if (!pt || (unsigned)pt->modelid >= modelManager.modelDescs.Size()) return nullptr;
+	auto& md = modelManager.modelDescs[pt->modelid];
+	if (md.deleted || md.modelID >= Models.Size()) return nullptr;
+	auto mdl = dynamic_cast<FMD3Model*>(Models[md.modelID]);
+	if (!mdl || (unsigned)pt->framenum >= mdl->Frames.Size()) return nullptr;
+	if (desc) *desc = &md;
+	if (frame) *frame = pt;
+	return mdl;
+}
+
+// Whether the camera can see any of a sprite: a line of sight to one of five
+// points on it (top, middle and bottom, and either side of the middle), so a
+// model does not turn into its sprite while part of it still shows. Beyond
+// `near` it must also be inside the view's width; closer, its shadow can fall
+// into the view from the side.
+static bool CameraSees(HWDrawInfo* di, tspritetype* spr, sectortype* sector, bool near)
+{
+	auto& vp = di->Viewpoint;
+	auto tex = TexMan.GetGameTexture(spr->spritetexture());
+	const double h = tex ? tex->GetDisplayHeight() * spr->scale.Y : 64, r = tex ? tex->GetDisplayWidth() * spr->scale.X * 0.5 : 16;
+
+	// r_fov is the width of a 4:3 view; a wider screen sees further to the side.
+	const double dx = spr->pos.X - vp.Pos.X, dy = -spr->pos.Y - vp.Pos.Y;
+	const double ahead = dx * vp.ViewVector.X + dy * vp.ViewVector.Y, aside = fabs(dx * vp.ViewVector.Y - dy * vp.ViewVector.X);
+	const double widen = (std::max)(1.0, double(screen->GetWidth()) / (std::max)(1, screen->GetHeight()) * 0.75) * 1.15;
+	if (!near && aside - r > ahead * tan(vp.FieldOfView.Radians() * 0.5) * widen) return false;
+
+	const int eyeSect = vp.SectNums ? vp.SectNums[0] : vp.SectCount;
+	if (!validSectorIndex(eyeSect)) return true;
+	const DVector3 eye(vp.Pos.X, -vp.Pos.Y, -vp.Pos.Z);
+	const double bottom = spr->pos.Z + ((spr->cstat & CSTAT_SPRITE_YCENTER) ? h * 0.5 : 0);
+	const DVector2 side = (spr->pos.XY() - eye.XY()).Rotated90CCW().Unit() * r;
+	const DVector3 mid(spr->pos.XY(), bottom - h * 0.5);
+	const DVector3 points[5] = { { spr->pos.XY(), bottom - h * 0.9 }, mid, { spr->pos.XY(), bottom - h * 0.1 },
+		mid + DVector3(side, 0), mid - DVector3(side, 0) };
+	for (int i = 0; i < 5; i++)
+	{
+		auto sect = sector;
+		if (i >= 3) updatesector(points[i].XY(), &sect);
+		if (sect && cansee(eye, &::sector[eyeSect], points[i], sect)) return true;
+	}
+	return false;
+}
+
+bool HWSprite::ProcessModel(HWDrawInfo* di, tspritetype* spr, sectortype* sector)
+{
+	// Posed into the stream buffer at draw time, which only works while it stays mapped.
+	if (!screen->BuffersArePersistent()) return false;
+	if ((spr->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FLOOR) return false;
+	if (!spr->ownerActor || !SpriteModel(spr)) return false;
+
+	Sprite = spr;
+	texture = nullptr;
+	voxel = nullptr;
+	modelframe = 1;
+	dynlightindex = -1;
+	shade = spr->shade;
+	palette = spr->pal;
+	fade = lookups.getFade(sector->floorpal);
+	visibility = sectorVisibility(sector);
+	SetSpriteTranslucency(spr, alpha, RenderStyle);
+
+	x = float(spr->pos.X + spr->ownerActor->sprext.position_offset.X);
+	z = float(-(spr->pos.Z + spr->ownerActor->sprext.position_offset.Z));
+	y = float(-(spr->pos.Y + spr->ownerActor->sprext.position_offset.Y));
+	auto& vp = di->Viewpoint;
+	const double dist2 = (vp.Pos.XY() - DVector2(x, y)).LengthSquared();
+	// A model tagged as a light (a lamp) always stays a model: its sprite emits
+	// from a different shape and area, so swapping it by where the camera is
+	// made the room it lights change brightness as the player moved - E1L5's
+	// corridor lamp was half as bright in view as out of it.
+	// Only within hw_models_light_distance: Shrapnel City has 268 atomic
+	// healths, glowing and spinning, and every one was posed every frame from
+	// anywhere in the map - 110k triangles and 15k light-tree entries. Further
+	// out the swap happens at a fixed distance, not with the view, so nothing
+	// changes as the player turns.
+	const bool emits = di->rtGlobalPass && (hw_models_light_distance <= 0 || dist2 <= double(hw_models_light_distance) * hw_models_light_distance)
+		&& RTXTextureEmits(spr->spritetexture());
+	if (!emits && hw_models_distance > 0 && dist2 > double(hw_models_distance) * hw_models_distance) return false;
+	// The player's own body, with the camera inside it (as in Process).
+	if (dist2 < 0.125) return true;
+	depth = (float)((x - vp.Pos.X) * vp.TanCos + (y - vp.Pos.Y) * vp.TanSin);
+	// Behind the camera and not close: its shadow or reflection is all that
+	// could show, and the sprite's stand-in does for that at a fraction of the
+	// cost - a model is a couple of thousand triangles posed every frame.
+	if (!emits && depth < 0 && hw_models_behind >= 0 && dist2 > double(hw_models_behind) * hw_models_behind) return false;
+	// Out of the camera's sight, for the same reason. The ray tracer's capture
+	// takes in the whole map, so every enemy in the rooms around was posed
+	// every frame for nothing: E4L9's crowd cost 8 ms.
+	if (di->rtGlobalPass && !emits && !hw_models_unseen && !CameraSees(di, spr, sector, hw_models_behind < 0 || dist2 <= double(hw_models_behind) * hw_models_behind))
+		return false;
+	PutSprite(di, (spr->cstat & CSTAT_SPRITE_TRANSLUCENT) || spr->ownerActor->sprext.alpha);
+	return true;
+}
+
+void HWSprite::DrawModel(HWDrawInfo* di, FRenderState& state)
+{
+	ModelDescriptor* md;
+	ModelTileFrame* pt;
+	auto spr = Sprite;
+	auto mdl = SpriteModel(spr, &md, &pt);
+	if (!mdl) return;
+	mdl->EnsureGeometry();
+	auto owner = spr->ownerActor;
+
+	int f0, f1;
+	float inter;
+	ModelAnimFrames(*md, *pt, owner, f0, f1, inter);
+	const int numFrames = (int)mdl->Frames.Size();
+	if (f0 >= numFrames) f0 = pt->framenum;
+	if (f1 >= numFrames) f1 = f0;
+
+	auto tile = TexMan.GetGameTexture(spr->spritetexture());
+	const bool xflip = spr->cstat & CSTAT_SPRITE_XFLIP, yflip = spr->cstat & CSTAT_SPRITE_YFLIP;
+	const float sxy = float(spr->scale.X) * 0.64f * md->bscale, sz = float(spr->scale.Y) * 0.64f * md->bscale;
+	if (sxy == 0 || sz == 0) return;
+	const double tileH = tile ? tile->GetDisplayHeight() * spr->scale.Y : 0;
+
+	// Where z = 0 of the model goes, in Build's z (down).
+	double k0 = spr->pos.Z + owner->sprext.position_offset.Z;
+	k0 -= spr->yoffset * spr->scale.Y * ((yflip && (owner->spr.cstat & CSTAT_SPRITE_ALIGNMENT_MASK)) ? -1 : 1);
+	if (spr->cstat & CSTAT_SPRITE_YCENTER) k0 += tileH * 0.5;
+	if (yflip) k0 -= tileH;
+	const float zs = yflip ? -1.f : 1.f;
+	const float zoff = md->zadd * zs + md->yoffset;
+
+	auto ang = spr->Angles.Yaw + owner->sprext.rot.Yaw;
+	if (spr->clipdist & TSPR_MDLROTATE)
+		ang += DAngle::fromBuild((PlayClock << 3) + MulScale(4 << 3, (int)di->Viewpoint.TicFrac, 16));
+	const float ca = (float)ang.Cos(), sa = (float)ang.Sin();
+	const float px = x, py = float(-k0), pz = y;		// x, up, -y: the renderer's space
+
+	// Model space (x forward, y left, z up) to that space. Build's y points
+	// south, so facing angle a, forward is (cos a, -sin a) in x/-y and left
+	// is (sin a, cos a).
+	static TArray<FVector3> pos;
+	static TArray<uint32_t> packed, triNormals;
+	static TArray<FFlatVertex> verts;
+	const auto viewPlayer = PlayerArray[myconnectindex];
+	const bool viewOwned = viewPlayer && owner == viewPlayer->GetActor();
+	state.SetSpriteDraw(true, viewOwned);
+	state.SetSpriteClass(owner->GetClass()->TypeName.GetChars(), owner);
+	state.SetNormal(0, 0, 0);
+
+	for (unsigned si = 0; si < mdl->Surfaces.Size(); si++)
+	{
+		auto& s = mdl->Surfaces[si];
+		if (s.numTriangles == 0 || s.numVertices == 0 || s.Vertices.Size() < s.numVertices * (unsigned)numFrames) continue;
+		FGameTexture* skin = ModelSkin(*md, palette, pt->skinnum, si, false);
+		if (!skin && s.numSkins && s.Skins[0].isValid()) skin = TexMan.GetGameTexture(s.Skins[0], true);
+		if (!skin || !skin->isValid()) continue;
+
+		pos.Resize(s.numVertices);
+		packed.Resize(s.numVertices);
+		const auto* v0 = &s.Vertices[f0 * s.numVertices];
+		const auto* v1 = &s.Vertices[f1 * s.numVertices];
+		for (unsigned i = 0; i < s.numVertices; i++)
+		{
+			const float vx = v0[i].x + (v1[i].x - v0[i].x) * inter;
+			const float vy = v0[i].y + (v1[i].y - v0[i].y) * inter;
+			const float vz = v0[i].z + (v1[i].z - v0[i].z) * inter;
+			const float mx = vx * sxy, my = (xflip ? -vy : vy) * sxy, mz = (vz * zs + zoff) * sz;
+			pos[i] = FVector3(px + mx * ca + my * sa, py + mz, pz - mx * sa + my * ca);
+			// Normals take the inverse of the scale (it is not uniform).
+			const float nx = (v0[i].nx + (v1[i].nx - v0[i].nx) * inter) / sxy;
+			const float ny = (v0[i].ny + (v1[i].ny - v0[i].ny) * inter) * (xflip ? -1.f : 1.f) / sxy;
+			const float nz = (v0[i].nz + (v1[i].nz - v0[i].nz) * inter) * zs / sz;
+			// Not normalised: packing divides by its length anyway, and this
+			// runs for every vertex of every model every frame.
+			const float n[3] = { nx * ca + ny * sa, nz, -nx * sa + ny * ca };
+			packed[i] = PackOctNormal(n);
+		}
+
+		const unsigned count = s.numTriangles * 3;
+		verts.Resize(count);
+		triNormals.Resize(count);
+		for (unsigned t = 0; t < s.numTriangles; t++)
+			for (int k = 0; k < 3; k++)
+			{
+				unsigned vi = (unsigned)s.Tris[t].VertIndex[k];
+				if (vi >= s.numVertices) vi = 0;
+				const unsigned o = t * 3 + k;
+				verts[o].Set(pos[vi].X, pos[vi].Y, pos[vi].Z, s.Texcoords[vi].s, s.Texcoords[vi].t);
+				triNormals[o] = packed[vi];
+			}
+
+		auto alloc = screen->mVertexData->AllocVertices(count);
+		memcpy(alloc.first, verts.Data(), count * sizeof(FFlatVertex));
+
+		const FModelDrawInfo info = { verts.Data(), triNormals.Data(), &s, tile, ModelSkin(*md, palette, pt->skinnum, si, true) };
+		state.SetMaterial(skin, UF_Skin, 0, CLAMP_NONE, 0, -1);
+		state.SetModelDraw(&info);
+		state.SetLightIndex(-1);
+		state.Draw(DT_Triangles, alloc.second, count);
+	}
+	state.SetModelDraw(nullptr);
+	state.SetSpriteDraw(false);
+	state.SetSpriteClass(nullptr);
 }

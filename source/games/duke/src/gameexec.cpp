@@ -38,6 +38,9 @@ source as it is released.
 #include "mapinfo.h"
 #include "gamestate.h"
 #include "conlabel.h"
+#include "conext.h"
+#include "menustate.h"
+#include "razemenu.h"
 #include "automap.h"
 #include "dukeactor.h"
 
@@ -100,6 +103,9 @@ int fromWall(walltype* sect)
 {
 	return sect ? wallindex(sect) : -1;
 }
+
+int getmap();
+int getvol();
 
 static void DoUserDef(bool bSet, int lVar1, int lLabelID, int lVar2, DDukeActor* sActor, int sPlayer, int lParm2)
 {
@@ -242,6 +248,34 @@ static void DoUserDef(bool bSet, int lVar1, int lLabelID, int lVar2, DDukeActor*
 	case USERDEFS_MARKER:
 		if (bSet) ud.marker = lValue;
 		else SetGameVarID(lVar2, ud.marker, sActor, sPlayer);
+		break;
+
+	// EDuke32 scripts steer the game through these (see conext.h): the level
+	// played next, the episode whose ending plays, the episode a new game
+	// starts in. Reading gives what was asked for, or the current one.
+	case USERDEFS_LEVEL_NUMBER:
+		if (bSet) conNextLevel = lValue;
+		else SetGameVarID(lVar2, conNextLevel >= 0 ? conNextLevel : getmap(), sActor, sPlayer);
+		break;
+
+	case USERDEFS_VOLUME_NUMBER:
+		if (bSet) conEndingVolume = lValue;
+		else SetGameVarID(lVar2, conEndingVolume >= 0 ? conEndingVolume : getvol(), sActor, sPlayer);
+		break;
+
+	case USERDEFS_M_VOLUME_NUMBER:
+		if (bSet) NewGameStartupInfo.Episode = lValue;
+		else SetGameVarID(lVar2, NewGameStartupInfo.Episode, sActor, sPlayer);
+		break;
+
+	case USERDEFS_SCREEN_SIZE:
+		// EDuke32: 0 is the view without a status bar or HUD
+		if (!bSet) SetGameVarID(lVar2, hud_size < Hud_Nothing ? 4 : 0, sActor, sPlayer);
+		break;
+
+	case USERDEFS_M_ORIGIN_X:
+	case USERDEFS_M_ORIGIN_Y:
+		if (!bSet) SetGameVarID(lVar2, 0, sActor, sPlayer);
 		break;
 
 	default:
@@ -764,7 +798,15 @@ void DoPlayer(bool bSet, int lVar1, int lLabelID, int lVar2, DDukeActor* sActor,
 		break;
 
 	case PLAYER_GM:
-		if (!bSet) SetGameVarID(lVar2, MODE_GAME, sActor, sPlayer);
+		// EDuke32's MODE_MENU (1), MODE_GAME (4) and MODE_EOL (8)
+		if (!bSet)
+		{
+			int gm = 0;
+			if (menuactive != MENU_Off) gm |= 1;
+			if (gamestate == GS_LEVEL) gm |= 4;
+			if (gamestate == GS_INTERMISSION || gamestate == GS_CUTSCENE) gm |= 8;
+			SetGameVarID(lVar2, gm, sActor, sPlayer);
+		}
 		break;
 
 	case PLAYER_ON_WARPING_SECTOR:
@@ -1294,6 +1336,47 @@ void DoActor(bool bSet, int lVar1, int lLabelID, int lVar2, DDukeActor* sActor, 
 
 //---------------------------------------------------------------------------
 //
+// A struct member used as an operand (userdef[].x, player[i].x, sprite[i].x):
+// read and written through the getter and setter of the matching command,
+// with a hidden variable carrying the value.
+//
+//---------------------------------------------------------------------------
+
+static int ConTempVar()
+{
+	static int id = -1;
+	if (id < 0 || id >= iGameVarCount || strcmp(aGameVars[id].szLabel, "__CONTEMP")) id = GetGameID("__CONTEMP");
+	return id;
+}
+
+GameVarValue ConGetStruct(int kind, int label, int index, DDukeActor* actor, int player)
+{
+	const int tmp = ConTempVar();
+	if (tmp < 0) return GameVarValue(intptr_t(0));
+	switch (kind)
+	{
+	case CONP_USERDEF: DoUserDef(false, -1, label, tmp, actor, player, 0); break;
+	case CONP_PLAYER: DoPlayer(false, index, label, tmp, actor, player, 0); break;
+	case CONP_ACTOR: DoActor(false, index, label, tmp, actor, player, 0); break;
+	}
+	return GetGameVarID(tmp, actor, player);
+}
+
+void ConSetStruct(int kind, int label, int index, GameVarValue value, DDukeActor* actor, int player)
+{
+	const int tmp = ConTempVar();
+	if (tmp < 0) return;
+	SetGameVarID(tmp, value, actor, player);
+	switch (kind)
+	{
+	case CONP_USERDEF: DoUserDef(true, -1, label, tmp, actor, player, 0); break;
+	case CONP_PLAYER: DoPlayer(true, index, label, tmp, actor, player, 0); break;
+	case CONP_ACTOR: DoActor(true, index, label, tmp, actor, player, 0); break;
+	}
+}
+
+//---------------------------------------------------------------------------
+//
 // what a lousy hack job... :(
 //
 //---------------------------------------------------------------------------
@@ -1469,7 +1552,9 @@ int ParseState::parse(void)
 
 	if(killit_flag) return 1;
 
-	const auto p = getPlayer(g_p);
+	// Events run for no player in particular pass -1; commands that need one
+	// look at the local player, as EDuke32's do at screenpeek.
+	const auto p = getPlayer(g_p >= 0 ? g_p : myconnectindex);
 	const auto pact = p->GetActor();
 
 	switch (*insptr)
@@ -3097,6 +3182,117 @@ int ParseState::parse(void)
 		break;
 	}
 
+	// EDuke32 additions (conext.h)
+	case concmd_setarray:
+	{
+		insptr++;
+		const int dest = *insptr++;
+		SetGameVarID(dest, GetGameVarID(*insptr++, g_ac, g_p), g_ac, g_p);
+		break;
+	}
+	case concmd_getarraysize:
+	{
+		insptr++;
+		const int arr = *insptr++;
+		SetGameVarID(*insptr++, ConArraySize(arr), g_ac, g_p);
+		break;
+	}
+	case concmd_resizearray:
+	{
+		insptr++;
+		const int arr = *insptr++;
+		ConResizeArray(arr, GetGameVarID(*insptr++, g_ac, g_p).safeValue());
+		break;
+	}
+	case concmd_shiftvarl:
+	case concmd_shiftvarr:
+	{
+		const bool left = *insptr == concmd_shiftvarl;
+		insptr++;
+		const int var = *insptr++;
+		const int amount = *insptr++;
+		const int v = GetGameVarID(var, g_ac, g_p).safeValue();
+		SetGameVarID(var, left ? int(unsigned(v) << amount) : v >> amount, g_ac, g_p);
+		break;
+	}
+	case concmd_whilevarn:
+	case concmd_whilevarvarn:
+	{
+		// <cmd> <var> <value or var> <end> <block>
+		int* const start = insptr;
+		const bool varvar = *start == concmd_whilevarvarn;
+		// ponytail: a runaway loop stops here instead of hanging the game;
+		// EDuke32 has no such limit, no script needs this many passes.
+		for (int pass = 0; pass < 1000000; pass++)
+		{
+			const int a = GetGameVarID(start[1], g_ac, g_p).safeValue();
+			const int b = varvar ? GetGameVarID(start[2], g_ac, g_p).safeValue() : start[2];
+			if (a == b) break;
+			insptr = start + 4;
+			parse();
+			if (killit_flag) return 1;
+		}
+		insptr = &ScriptCode[start[3]];
+		break;
+	}
+	case concmd_redefinequote:
+		insptr++;
+		quoteMgr.InitializeQuote(insptr[0], ConXString(insptr[1]));
+		insptr += 2;
+		break;
+	case concmd_qsprintf:
+	{
+		insptr++;
+		const int dest = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		const int src = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		const int count = *insptr++;
+		int args[32];
+		for (int i = 0; i < count; i++) args[i] = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		ConQSPrintf(dest, src, args, count);
+		break;
+	}
+	case concmd_readgamevar:
+	case concmd_savegamevar:
+	{
+		const bool save = *insptr == concmd_savegamevar;
+		insptr++;
+		const int var = *insptr++;
+		if (var >= 0 && var < iGameVarCount)
+		{
+			if (save) ConSaveUserVar(aGameVars[var].szLabel, GetGameVarID(var, g_ac, g_p).safeValue());
+			else SetGameVarID(var, ConReadUserVar(aGameVars[var].szLabel), g_ac, g_p);
+		}
+		break;
+	}
+	case concmd_screensound:
+		insptr++;
+		S_PlaySound(GetGameVarID(*insptr++, g_ac, g_p).safeValue(), CHAN_AUTO, CHANF_UI);
+		break;
+	case concmd_rotatesprite:
+	{
+		insptr++;
+		int v[12];
+		for (auto& x : v) x = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		ConRotateSprite(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+		break;
+	}
+	case concmd_screentext:
+	{
+		insptr++;
+		int v[20];
+		for (auto& x : v) x = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		ConScreenText(v[0], v[1], v[2], v[3], v[6], v[7], v[8], v[9], v[11], v[12], v[13], v[15]);
+		break;
+	}
+	case concmd_gametext:
+	{
+		insptr++;
+		int v[11];
+		for (auto& x : v) x = GetGameVarID(*insptr++, g_ac, g_p).safeValue();
+		ConGameText(v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+		break;
+	}
+
 	default:
 		Printf(TEXTCOLOR_RED "Unrecognized PCode of %d  in parse.  Killing current sprite.\n",*insptr);
 		Printf(TEXTCOLOR_RED "Offset=%0X\n",int(insptr-ScriptCode.Data()));
@@ -3199,17 +3395,30 @@ void OnEvent(int iEventID, int p, DDukeActor *actor, int x)
 		return;
 	}
 
-	ParseState s;
-	s.g_p = p;	/// current player ID
-	s.g_x = x;	// ?
-	s.g_ac = actor;
+	// Every handler defined for the event, in order (EDuke32 lets a script add
+	// to an event another one already handles).
+	for (auto address : apScriptGameEventChain[iEventID])
+	{
+		ParseState s;
+		s.g_p = p;	/// current player ID
+		s.g_x = x;	// ?
+		s.g_ac = actor;
 
-	s.insptr = &ScriptCode[apScriptGameEvent[iEventID]];
+		s.insptr = &ScriptCode[address];
 
-	s.killit_flag = 0;
-	do
-		done = s.parse();
-	while (done == 0);
+		s.killit_flag = 0;
+		do
+			done = s.parse();
+		while (done == 0);
+	}
+}
+
+int OnEventWithReturn(int id, int player, DDukeActor* actor, int value)
+{
+	if (id < 0 || id >= MAXGAMEEVENTS || apScriptGameEvent[id] == 0 || g_iReturnVarID < 0) return value;
+	SetGameVarID(g_iReturnVarID, value, actor, player);
+	OnEvent(id, player, actor, -1);
+	return GetGameVarID(g_iReturnVarID, actor, player).safeValue();
 }
 
 END_DUKE_NS

@@ -81,7 +81,8 @@ CUSTOM_CVAR(Int, gl_pipeline_depth, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_N
 	Printf("Changing the pipeline depth requires a restart for " GAMENAME ".\n");
 }
 
-CUSTOM_CVAR(Int, vid_maxfps, 500, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+// 60 and vsync on unless set otherwise: path tracing uncapped runs the GPU flat out.
+CUSTOM_CVAR(Int, vid_maxfps, 60, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	if (self < GameTicRate && self != 0)
 	{
@@ -114,6 +115,11 @@ CUSTOM_CVAR(Int, vid_preferbackend, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_N
 		Printf("Selecting Vulkan backend...\n");
 		break;
 #endif
+#ifdef _WIN32
+	case 4:
+		Printf("Selecting Direct3D 12 backend...\n");
+		break;
+#endif
 	default:
 		Printf("Selecting OpenGL backend...\n");
 	}
@@ -125,7 +131,10 @@ int V_GetBackend()
 {
 	int v = vid_preferbackend;
 	if (v == 3) vid_preferbackend = v = 2;
-	else if (v < 0 || v > 3) v = 0;
+#ifndef _WIN32
+	else if (v == 4) v = 0;	// Direct3D 12 backend is Windows only.
+#endif
+	else if (v < 0 || v > 4) v = 0;
 	return v;
 }
 
@@ -179,7 +188,7 @@ CVAR (Int, vid_defwidth, 640, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 CVAR (Int, vid_defheight, 480, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 CVAR (Bool, ticker, false, 0)
 
-CUSTOM_CVAR (Bool, vid_vsync, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+CUSTOM_CVAR (Bool, vid_vsync, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 {
 	if (screen != NULL)
 	{

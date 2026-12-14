@@ -56,9 +56,13 @@ struct ModelManager
 	TArray<ModelDescriptor> modelDescs;
 	TMap<unsigned, ModelTileFrame> frameMap;
 
-	unsigned FrameMapKey(FTextureID tilenum, unsigned palette)
+	// Keyed by tile number, not texture ID: the .def files are read while the
+	// tile set is being built, before tiles have their texture IDs, so every
+	// frame used to be filed under the same invalid ID and no tile ever had a
+	// model. And '<<', not '<', or the palette never took part.
+	unsigned FrameMapKey(int tile, unsigned palette)
 	{
-		return tilenum.GetIndex() + (palette < 20);
+		return unsigned(tile) + (palette << 20);
 	}
 
 	// Interface for the .def parser
@@ -72,12 +76,10 @@ struct ModelManager
 	int UndefineModel(int modelid);
 	bool CheckModel(FTextureID tilenum, int pal)
 	{
-		return frameMap.CheckKey(FrameMapKey(tilenum, pal)) != nullptr;
+		return GetModel(tilenum, pal) != nullptr;
 	}
-	ModelTileFrame* GetModel(FTextureID tilenum, int pal)
-	{
-		return frameMap.CheckKey(FrameMapKey(tilenum, pal));
-	}
+	// A frame defined for this palette, else the one for all palettes.
+	ModelTileFrame* GetModel(FTextureID tilenum, int pal);
 };
 
 

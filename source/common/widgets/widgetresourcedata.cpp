@@ -74,11 +74,20 @@ std::vector<SingleFontData> LoadWidgetFontData(const std::string& name)
 			if (returnv[3].fontdata.size() == 0) returnv.erase(returnv.begin() + 3);
 		}
 #endif
+		// Raze RTX: IBM Plex Sans first, as on the project's page; Noto and the system fonts cover what it lacks.
+		auto plex = LoadFile("widgets/font/ibmplexsans.ttf");
+		if (plex.size())
+		{
+			returnv.insert(returnv.begin(), SingleFontData());
+			returnv[0].fontdata = std::move(plex);
+		}
 		return returnv;
 
 	}
-	returnv.resize(1);
 	std::string fn = "widgets/font/" +name + ".ttf";
+	// A font the widgets name but nobody shipped (Poppins): the default one, not a fatal error.
+	if (WidgetResources->FindEntry(fn.c_str()) == -1) return LoadWidgetFontData("notosans");
+	returnv.resize(1);
 	returnv[0].fontdata = LoadFile(fn.c_str());
 	return returnv;
 }

@@ -48,6 +48,7 @@ public:
 
 	void SetBorderColor(uint32_t bgra8) override;
 	void SetCaptionColor(uint32_t bgra8) override;
+	void SetCustomCaption(std::function<bool(const Point& pos)> isCaption) override;
 	void SetCaptionTextColor(uint32_t bgra8) override;
 
 	std::string GetClipboardText() override;
@@ -76,6 +77,7 @@ public:
 
 	HWND WindowHandle = 0;
 	bool Fullscreen = false;
+	std::function<bool(const Point& pos)> CustomCaption;
 
 	bool MouseLocked = false;
 	POINT MouseLockPos = {};

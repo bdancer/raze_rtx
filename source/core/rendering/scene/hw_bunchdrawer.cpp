@@ -346,7 +346,7 @@ void BunchDrawer::ProcessBunch(int bnch)
 			{
 				show2dwall.Set(ww);
 
-				if (!gotwall[i])
+				if (!gotwall[i] && !visibilityOnly)
 				{
 					//Printf("\nWall %d processed\n", i);
 					gotwall.Set(i);
@@ -677,7 +677,7 @@ void BunchDrawer::ProcessSection(int sectionnum, bool portal)
 		SetupSprite.Clock();
 		gotsector.Set(sectnum);
 		CoreSectIterator it(sectnum);
-		while (auto actor = it.Next())
+		while (auto actor = visibilityOnly ? nullptr : it.Next())
 		{
 			if ((actor->spr.cstat & CSTAT_SPRITE_INVISIBLE) || actor->spr.scale.X == 0 || actor->spr.scale.Y == 0) // skip invisible sprites
 				continue;
@@ -708,8 +708,11 @@ void BunchDrawer::ProcessSection(int sectionnum, bool portal)
 
 	Bsp.Unclock();
 	SetupFlat.Clock();
-	HWFlat flat;
-	flat.ProcessSector(di, &sector[sectnum], sectionnum);
+	if (!visibilityOnly)
+	{
+		HWFlat flat;
+		flat.ProcessSector(di, &sector[sectnum], sectionnum);
+	}
 	SetupFlat.Unclock();
 	Bsp.Clock();
 

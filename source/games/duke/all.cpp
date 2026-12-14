@@ -2,6 +2,7 @@
 #include "src/animatesprites.cpp"
 #include "src/ccmds.cpp"
 #include "src/cheats.cpp"
+#include "src/conext.cpp"
 #include "src/d_menu.cpp"
 #include "src/dispatch.cpp"
 #include "src/game.cpp"

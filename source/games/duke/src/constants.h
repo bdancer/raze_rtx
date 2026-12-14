@@ -536,6 +536,20 @@ enum
 	EVENT_TURNAROUND,
 	// The ones in-between here are not supported and many may never be.
 	EVENT_SHOOT = 51,
+	// EDuke32's, fired where EDuke32 fires them (see conext.h). Their numbers
+	// are Raze's own: scripts only ever name them.
+	EVENT_GAME,
+	EVENT_LOADACTOR,
+	EVENT_DISPLAYREST,
+	EVENT_NEWGAME,
+	EVENT_DISPLAYBONUSSCREEN,
+	EVENT_ACTIVATECHEAT,
+	EVENT_DISPLAYMENU,
+	EVENT_DISPLAYMENUREST,
+	EVENT_DISPLAYINACTIVEMENUREST,
+	EVENT_GETMENUTILE,
+	EVENT_CHANGEMENU,
+	EVENT_SOUND,
 
 	EVENT_NUMEVENTS,
 	EVENT_MAXEVENT = EVENT_NUMEVENTS - 1

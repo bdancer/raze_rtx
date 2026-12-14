@@ -8,14 +8,15 @@
 #include "i_interface.h"
 #include "gstrings.h"
 #include <zwidget/core/resourcedata.h>
+#include <zwidget/core/palette.h>
 #include <zwidget/window/window.h>
 #include <zwidget/widgets/tabwidget/tabwidget.h>
 
 int LauncherWindow::ExecModal(WadStuff* wads, int numwads, int defaultiwad, int* autoloadflags, FString* extraArgs)
 {
 	Size screenSize = GetScreenSize();
-	double windowWidth = 615.0;
-	double windowHeight = 700.0;
+	double windowWidth = 700.0;
+	double windowHeight = 860.0;
 
 	auto launcher = std::make_unique<LauncherWindow>(wads, numwads, defaultiwad, autoloadflags, *extraArgs);
 	launcher->SetFrameGeometry((screenSize.width - windowWidth) * 0.5, (screenSize.height - windowHeight) * 0.5, windowWidth, windowHeight);
@@ -28,13 +29,16 @@ int LauncherWindow::ExecModal(WadStuff* wads, int numwads, int defaultiwad, int*
 
 LauncherWindow::LauncherWindow(WadStuff* wads, int numwads, int defaultiwad, int* autoloadflags, FString& extraArgs) : Widget(nullptr, WidgetType::Window)
 {
-	SetWindowBackground(Colorf::fromRgba8(51, 51, 51));
-	SetWindowBorderColor(Colorf::fromRgba8(51, 51, 51));
-	SetWindowCaptionColor(Colorf::fromRgba8(33, 33, 33));
-	SetWindowCaptionTextColor(Colorf::fromRgba8(226, 223, 219));
+	SetWindowBackground(Palette::Ink());
+	SetWindowBorderColor(Palette::Ink());
+	SetWindowCaptionColor(Palette::Ink());
+	SetWindowCaptionTextColor(Palette::Paper());
 	SetWindowTitle(GAMENAME);
 
 	Banner = new LauncherBanner(this);
+	// No OS title bar: the banner moves the window and carries minimize and close.
+	Banner->OnMinimize = [=]() { ShowMinimized(); };
+	Banner->OnClose = [=]() { Exit(); };
 	Pages = new TabWidget(this);
 	Buttonbar = new LauncherButtonbar(this);
 
@@ -48,11 +52,14 @@ LauncherWindow::LauncherWindow(WadStuff* wads, int numwads, int defaultiwad, int
 
 	Pages->SetCurrentWidget(PlayGame);
 	PlayGame->SetFocus();
+	// Last: it resizes the client area, which lays out everything above.
+	SetWindowCustomCaption([=](const Point& pos) { return Banner->IsCaption(pos); });
 }
 
 void LauncherWindow::Start()
 {
 	Settings->Save();
+	PlayGame->SaveChoice();
 
 	std::string extraargs = PlayGame->GetExtraArgs();
 	if (!extraargs.empty())
@@ -62,6 +69,11 @@ void LauncherWindow::Start()
 
 	ExecResult = PlayGame->GetSelectedGame();
 	DisplayWindow::ExitLoop();
+}
+
+void LauncherWindow::ModPathsChanged()
+{
+	PlayGame->RefreshMods();
 }
 
 void LauncherWindow::Exit()

@@ -38,6 +38,8 @@ source as it is released.
 #include "names.h"
 #include "build.h"
 #include "gamevar.h"
+#include "conext.h"
+#include "v_video.h"
 #include "mapinfo.h"
 
 // This currently only works for WW2GI.
@@ -53,6 +55,7 @@ extern int errorcount, warningcount, line_count;
 
 //intptr_t *actorLoadEventScrptr[MAXTILES];
 intptr_t apScriptGameEvent[MAXGAMEEVENTS];
+TArray<intptr_t> apScriptGameEventChain[MAXGAMEEVENTS];	// every handler of an event, in the order they were defined
 
 
 //---------------------------------------------------------------------------
@@ -118,6 +121,7 @@ void SerializeGameVars(FSerializer &arc)
 		}
 		arc.EndObject();
 	}
+	ConSerializeExtensions(arc);
 }
 
 //---------------------------------------------------------------------------
@@ -273,7 +277,10 @@ void ResetGameVars(void)
 			}
 			else if (!(aGameVars[i].dwFlags & GAMEVAR_FLAG_PERACTOR))
 			{
-				aGameVars[i].lValue = aGameVars[i].defaultValue;
+				// NODEFAULT keeps its value through a new game, as in EDuke32
+				// (Duke Hard remembers there that the episode was beaten).
+				if (!(aGameVars[i].dwFlags & GAMEVAR_FLAG_NODEFAULT))
+					aGameVars[i].lValue = aGameVars[i].defaultValue;
 			}
 			else
 			{
@@ -292,6 +299,7 @@ void ResetGameVars(void)
 
 GameVarValue GetGameVarID(int id, DDukeActor* sActor, int sPlayer)
 {
+	if (ConIsPseudo(id)) return ConGetPseudo(id, sActor, sPlayer);
 	if(id<0 || id >= iGameVarCount)
 	{
 		Printf("GetGameVarID: Invalid Game ID %d\n", id);
@@ -354,6 +362,11 @@ GameVarValue GetGameVarID(int id, DDukeActor* sActor, int sPlayer)
 
 void SetGameVarID(int id, GameVarValue lValue, DDukeActor* sActor, int sPlayer)
 {
+	if (ConIsPseudo(id))
+	{
+		ConSetPseudo(id, lValue, sActor, sPlayer);
+		return;
+	}
 	if(id<0 || id >= iGameVarCount)
 	{
 		Printf("Invalid Game ID %d\n", id);
@@ -468,6 +481,7 @@ void ClearGameEvents()
 	for (i=0;i<MAXGAMEEVENTS;i++)
 	{
 		apScriptGameEvent[i]=(intptr_t)0;
+		apScriptGameEventChain[i].Clear();
 	}
 }
 
@@ -476,6 +490,13 @@ void ClearGameEvents()
 // 
 //
 //---------------------------------------------------------------------------
+
+void AddGameEvent(int i, intptr_t address)
+{
+	if (i < 0 || i >= MAXGAMEEVENTS) return;
+	if (apScriptGameEvent[i] == 0) apScriptGameEvent[i] = address;
+	apScriptGameEventChain[i].Push(address);
+}
 
 bool IsGameEvent(int i)
 {
@@ -609,8 +630,13 @@ void InitGameVarPointers(void)
 //---------------------------------------------------------------------------
 
 // These are deliberately not stored in accessible variables anymore. Use is deprecated.
-int getmap() { return currentLevel->levelNumber; }
-int getvol() { return currentLevel->cluster; }
+// 0-based, as EDuke reads them. While a new game is being set up
+// (EVENT_NEWGAME) they are the map it starts on.
+static MapRecord* conLevel() { return conNewGameMap ? conNewGameMap : currentLevel; }
+int getmap() { return conLevelOverride >= 0 ? conLevelOverride : conLevel() ? conLevel()->levelNumber % 1000 - 1 : 0; }
+int getvol() { return conLevel() ? conLevel()->cluster - 1 : 0; }
+static int getxdim() { return screen ? screen->GetWidth() : 320; }
+static int getydim() { return screen ? screen->GetHeight() : 200; }
 
 void AddSystemVars()
 {
@@ -1202,6 +1228,9 @@ void AddSystemVars()
 	AddGameVar("VOLUME",(intptr_t)getvol, GAMEVAR_FLAG_SYSTEM | GAMEVAR_FLAG_PFUNC | GAMEVAR_FLAG_READONLY);
 
 	AddGameVar("COOP",(intptr_t)&ud.coop, GAMEVAR_FLAG_SYSTEM | GAMEVAR_FLAG_PLONG);
+	AddGameVar("xdim", (intptr_t)getxdim, GAMEVAR_FLAG_SYSTEM | GAMEVAR_FLAG_PFUNC | GAMEVAR_FLAG_READONLY);
+	AddGameVar("ydim", (intptr_t)getydim, GAMEVAR_FLAG_SYSTEM | GAMEVAR_FLAG_PFUNC | GAMEVAR_FLAG_READONLY);
+	AddGameVar("__CONTEMP", 0, GAMEVAR_FLAG_SYSTEM);	// struct members read and written as operands go through this
 	AddGameVar("MULTIMODE",(intptr_t)&ud.multimode, GAMEVAR_FLAG_SYSTEM | GAMEVAR_FLAG_PLONG);
 
 }

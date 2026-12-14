@@ -2250,9 +2250,51 @@ static void SaveReport (HANDLE file)
 //
 //==========================================================================
 
+// Writes the report's parts out as plain files instead of asking a human to
+// save them.
+//
+// The dialog is no use in this fork: crashes here are found by an assistant
+// driving the game, and a modal window means every one of them has to be
+// dismissed by hand before anything can be read. Written with bare Win32
+// calls and no allocation, because this runs on a process that has already
+// failed. Paths are relative to the working directory, which is where the
+// game keeps its other RTX files.
+static void WriteCrashFilesSilently ()
+{
+	CreateDirectoryA ("rtx", NULL);
+	CreateDirectoryA ("rtx\\crash", NULL);
+
+	SYSTEMTIME t;
+	GetLocalTime (&t);
+
+	for (int i = 0; i < NumFiles; ++i)
+	{
+		char path[MAX_PATH];
+		mysnprintf (path, countof(path), "rtx\\crash\\%04d%02d%02d_%02d%02d%02d_%s",
+			t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, TarFiles[i].Filename);
+
+		HANDLE out = CreateFileA (path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+			FILE_ATTRIBUTE_NORMAL, NULL);
+		if (out == INVALID_HANDLE_VALUE) continue;
+
+		SetFilePointer (TarFiles[i].File, 0, NULL, FILE_BEGIN);
+		char buf[8192];
+		DWORD got, wrote;
+		while (ReadFile (TarFiles[i].File, buf, sizeof buf, &got, NULL) && got > 0)
+			WriteFile (out, buf, got, &wrote, NULL);
+		CloseHandle (out);
+	}
+}
+
 void DisplayCrashLog ()
 {
 	HANDLE file;
+
+	// No modal dialog: leave the evidence on disk and let the process go.
+	WriteCrashFilesSilently ();
+	CloseTarFiles ();
+	return;
+
 
 	if (NumFiles == 0)
 	{

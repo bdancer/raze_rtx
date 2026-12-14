@@ -532,6 +532,12 @@ int WINAPI wWinMain (HINSTANCE hInstance, HINSTANCE nothing, LPWSTR cmdline, int
 {
 	g_hInst = hInstance;
 
+	// Same id as the Start menu shortcut (tools/shortcut.py), so the running game
+	// groups under the pinned taskbar icon instead of opening a second button.
+	// Looked up: _WIN32_WINNT here predates Windows 7, so the header hides it.
+	if (auto setid = (HRESULT(WINAPI*)(PCWSTR))GetProcAddress(LoadLibraryA("shell32.dll"), "SetCurrentProcessExplicitAppUserModelID"))
+		setid(L"BnBLab.RazeRTX");
+
 	InitCommonControls ();			// Load some needed controls and be pretty under XP
 
 	// We need to load riched20.dll so that we can create the control.

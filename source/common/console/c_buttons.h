@@ -62,6 +62,11 @@ public:
 		return Buttons[x].bDown;
 	}
 
+	const char* GetButtonName(int x) const
+	{
+		return x >= 0 && (unsigned)x < NumToName.Size() ? NumToName[x].GetChars() : "?";
+	}
+
 	bool ButtonPressed(int x) const
 	{
 		return Buttons[x].bWentDown;

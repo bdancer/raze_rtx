@@ -58,6 +58,7 @@ public:
 	void DeleteSelectedText();
 	void SetInputMask(const std::string& mask);
 	void SetDecimalCharacter(const std::string& decimal_char);
+	void SetPlaceholder(const std::string& text) { placeholder = text; Update(); }	// shown dim while empty
 
 	std::function<bool(int key)> FuncIgnoreKeyDown;
 	std::function<std::string(std::string text)> FuncFilterKeyChar;
@@ -124,6 +125,7 @@ private:
 	bool numeric_mode = false;
 	bool numeric_mode_decimals = false;
 	bool readonly = false;
+	std::string placeholder;
 	int selection_start = -1;
 	int selection_length = 0;
 	std::string input_mask;

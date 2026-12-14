@@ -28,6 +28,17 @@ void TextLabel::SetTextAlignment(TextLabelAlignment alignment)
 	}
 }
 
+void TextLabel::SetTextColor(const Colorf& color)
+{
+	// The tab bar sets this while it paints: an unconditional update repaints
+	// forever, and then no timer message is ever handled.
+	if (textColor != color)
+	{
+		textColor = color;
+		Update();
+	}
+}
+
 TextLabelAlignment TextLabel::GetTextAlignment() const
 {
 	return textAlignment;
@@ -56,5 +67,5 @@ void TextLabel::OnPaint(Canvas* canvas)
 		x = GetWidth() - canvas->measureText(text).width;
 	}
 
-	canvas->drawText(Point(x, GetHeight() - 5.0), Colorf::fromRgba8(255, 255, 255), text);
+	canvas->drawText(Point(x, GetHeight() - 5.0), IsEnabled() ? textColor : Palette::Dim(), text);
 }

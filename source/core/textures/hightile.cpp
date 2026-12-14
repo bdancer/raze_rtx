@@ -71,6 +71,7 @@ struct HightileReplacement
 };
 
 static TMap<int, TArray<HightileReplacement>> tileReplacements;
+static TMap<FGameTexture*, int> replacementTile;	// picture -> the tile texture it replaces
 static TMap<int, TArray<HightileReplacement>> textureReplacements;
 
 static TMap<FGameTexture*, FGameTexture*> deferredChars;
@@ -243,6 +244,29 @@ void highTileSetup()
 			}
 		}
 	}
+
+	// The ray tracer files its materials under the tile a picture stands in
+	// for, so a setting made for "#01169" still applies when the High
+	// Resolution Pack draws it - its layered copies above have no name at all.
+	replacementTile.Clear();
+	decltype(textureReplacements)::Iterator it3(textureReplacements);
+	decltype(textureReplacements)::Pair* pair3;
+	while (it3.NextPair(pair3))
+		for (auto& rep : pair3->Value)
+			if (!rep.issky && rep.palnum < NORMALPAL && rep.image)
+				replacementTile.Insert(rep.image, pair3->Key);
+}
+
+int RTXTileTextureOfReplacement(FGameTexture* tex)
+{
+	auto p = tex ? replacementTile.CheckKey(tex) : nullptr;
+	return p ? *p : -1;
+}
+
+FGameTexture* RTXReplacementForTile(int textureIndex)
+{
+	auto rep = FindReplacement(FSetTextureID(textureIndex), 0, false);
+	return rep ? rep->image : nullptr;
 }
 
 //==========================================================================

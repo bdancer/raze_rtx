@@ -120,6 +120,12 @@ struct HWDrawInfo
 	bool ingeo;
 	FVector2 geoofs;
 
+	// Ray tracing needs the full map in the acceleration structure, not just
+	// what the view traversal kept: light/shadow/GI rays hit geometry that is
+	// outside the view frustum. While this is set, portal generation (except
+	// the sky) is suppressed and view-dependent plane culling is disabled.
+	bool rtGlobalPass = false;
+
 	int rellight;
 	float visibility;
 
@@ -174,6 +180,7 @@ public:
 
 	void DrawScene(int drawmode, bool portal);
 	void CreateScene(bool portal);
+	void CreateGlobalScene();
 	void DispatchSprites();
 	void RenderScene(FRenderState &state);
 	void RenderTranslucent(FRenderState &state);

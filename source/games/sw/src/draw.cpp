@@ -1353,7 +1353,13 @@ void drawscreen(DSWPlayer* pp, double interpfrac, bool sceneonly)
     RestoreInterpolations();
     if (cl_sointerpolation) so_restoreinterpolations();
 
-    if (paused && !M_Active())
+#ifdef _WIN32
+    bool RTXEditorWantsNativeMouse();	// hide the pause banner while editing
+    bool rtxEditing = RTXEditorWantsNativeMouse();
+#else
+    bool rtxEditing = false;
+#endif
+    if (paused && !M_Active() && !rtxEditing)
     {
         auto str = GStrings.GetString("Game Paused");
         auto font = PickSmallFont(str);

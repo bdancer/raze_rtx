@@ -21,6 +21,7 @@ public:
 
 	void Start();
 	void Exit();
+	void ModPathsChanged();
 
 private:
 	void OnClose() override;

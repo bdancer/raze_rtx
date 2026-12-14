@@ -12,6 +12,7 @@ enum EUpscaleFlags : int;
 class FConfigFile;
 struct FTranslationID;
 
+class DMenu;
 struct SystemCallbacks
 {
 	bool (*G_Responder)(event_t* ev);	// this MUST be set, otherwise nothing will work
@@ -48,6 +49,7 @@ struct SystemCallbacks
 	FConfigFile* (*GetConfig)();
 	bool (*WantEscape)();
 	FTranslationID(*RemapTranslation)(FTranslationID trans);
+	void (*MenuDrawn)(DMenu* menu);	// after a menu was drawn, for the game to draw over it
 };
 
 extern SystemCallbacks sysCallbacks;

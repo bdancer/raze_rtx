@@ -60,6 +60,8 @@ struct GameInterface : public ::GameInterface
 	void AddExcludedEpisode(const FString& episode) override;
 	int GetCurrentSkill() override;
 	bool WantEscape() override;
+	bool MenuChanging(FName menu) override;
+	void MenuDrawn(FName menu, bool active) override;
 	void StartSoundEngine() override;
 
 };

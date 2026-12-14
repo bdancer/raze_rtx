@@ -36,6 +36,9 @@
 #include "texinfo.h"
 #include "m_crc32.h"
 #include "buildtiles.h"
+#include "models/modeldata.h"
+
+EXTERN_CVAR(Bool, hw_models)
 
 
 //==========================================================================
@@ -51,6 +54,13 @@ static int tileAnimateOfs(FTextureID texid, int randomize)
 	if (framecount > 0)
 	{
 		int frametime = !isBlood() ? I_GetBuildTime() : PlayClock;
+
+#ifdef _WIN32
+		// The RTX editor freezes texture animation so animated surfaces
+		// (fans etc.) can be hovered and selected.
+		extern int RTXEditorFreezeTime(int frametime);
+		frametime = RTXEditorFreezeTime(frametime);
+#endif
 
 		if (isBlood() && randomize)
 		{
@@ -111,12 +121,8 @@ int tilehasmodelorvoxel(FTextureID texid, int pal)
 		auto x = GetExtInfo(texid);
 		if (x.tiletovox != -1) return true;
 	}
-	/*
-	if (hw_models)
-	{
-		return modelManager.CheckModel(tilenume, pal);	// we have no models yet.
-	}
-	*/
+	// The game shows a model's tile as is: no rotation frames, no mirroring.
+	if (hw_models && modelManager.CheckModel(texid, pal)) return true;
 	return false;
 }
 

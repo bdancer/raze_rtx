@@ -1,5 +1,6 @@
 
 #include "widgets/tabwidget/tabwidget.h"
+#include "core/palette.h"
 #include "widgets/textlabel/textlabel.h"
 #include "widgets/imagebox/imagebox.h"
 #include <algorithm>
@@ -191,7 +192,8 @@ void TabBar::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
-	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(38, 38, 38));
+	canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Palette::Ink());
+	canvas->fillRect(Rect::xywh(0.0, h - 1.0, w, 1.0), Palette::Line());
 }
 
 void TabBar::OnGeometryChanged()
@@ -272,14 +274,11 @@ void TabBarTab::OnPaintFrame(Canvas* canvas)
 {
 	double w = GetFrameGeometry().width;
 	double h = GetFrameGeometry().height;
+	// Muted text; the current tab in paper over an orange underline.
+	if (Label)
+		Label->SetTextColor(IsCurrent || hot ? Palette::Paper() : Palette::Muted());
 	if (IsCurrent)
-	{
-		canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(51, 51, 51));
-	}
-	else if (hot)
-	{
-		canvas->fillRect(Rect::xywh(0.0, 0.0, w, h), Colorf::fromRgba8(45, 45, 45));
-	}
+		canvas->fillRect(Rect::xywh(GetNoncontentLeft(), h - 2.0, w - GetNoncontentLeft() - GetNoncontentRight(), 2.0), Palette::Signal());
 }
 
 void TabBarTab::OnGeometryChanged()

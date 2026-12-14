@@ -49,7 +49,7 @@ enum
 	// store global game definitions
 	MAXGAMEVARS = 512,
 	MAXVARLABEL = 26,
-	MAXGAMEEVENTS = 128
+	MAXGAMEEVENTS = 256	// EDuke32's events that are never fired take a number too, so scripts using them compile
 
 };
 
@@ -66,7 +66,7 @@ enum
 	GAMEVAR_FLAG_SYSTEM = 2048,		// cannot change mode flags...(only default value)
 	GAMEVAR_FLAG_READONLY = 4096,	// values are read-only (no setvar allowed)
 	GAMEVAR_FLAG_PLONG = 8192,		// plValue is a pointer to a long
-	GAMEVAR_FLAG_PFUNC = 8192,		// plValue is a pointer to a getter function
+	GAMEVAR_FLAG_PFUNC = 16384,		// plValue is a pointer to a getter function (was 8192, the same as PLONG: LEVEL and VOLUME read their function as data)
 };
 
 enum
@@ -176,6 +176,8 @@ void SetGameVarID(int id, DDukeActor* lValue, DDukeActor* sActor, int sPlayer);
 
 void ClearGameEvents();
 bool IsGameEvent(int i);
+void AddGameEvent(int i, intptr_t address);
+extern TArray<intptr_t> apScriptGameEventChain[MAXGAMEEVENTS];
 void InitGameVarPointers(void);
 void FinalizeGameVars(void);
 void SetupGameVarsForActor(DDukeActor* actor);

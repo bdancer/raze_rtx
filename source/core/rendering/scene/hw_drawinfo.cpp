@@ -46,6 +46,16 @@
 #include "tiletexture.h"
 
 #include "buildtiles.h"
+#include "hw_sections.h"
+#include "texturemanager.h"
+
+#ifdef _WIN32
+// Implemented by the D3D12 backend: true while the path tracer captures the
+// scene and therefore needs the full map geometry each frame.
+bool RTXWantsGlobalGeometry();
+#else
+static bool RTXWantsGlobalGeometry() { return false; }
+#endif
 
 EXTERN_CVAR(Float, r_visibility)
 CVAR(Bool, gl_no_skyclear, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
@@ -299,8 +309,8 @@ void HWDrawInfo::DispatchSprites()
 			auto pt = modelManager.GetModel(tspr->spritetexture(), tspr->pal);
 			if (hw_models && pt && pt->modelid >= 0 && pt->framenum >= 0)
 			{
-				//HWSprite hwsprite;
-				//if (hwsprite.ProcessModel(pt, tspr)) continue;
+				HWSprite hwsprite;
+				if (hwsprite.ProcessModel(this, tspr, tspr->sectp)) continue;
 			}
 			if (r_voxels)
 			{
@@ -353,6 +363,134 @@ void HWDrawInfo::DispatchSprites()
 }
 //-----------------------------------------------------------------------------
 //
+// CreateGlobalScene
+//
+// Fills the draw lists with the ENTIRE map - no view clipping. Used when the
+// path tracer captures the scene: ray traced lighting needs off-screen
+// emitters and occluders, so the acceleration structure must contain the
+// full level regardless of where the camera looks. Portals (except sky) and
+// eye-height plane culling are suppressed via rtGlobalPass.
+//
+// Static-world caching for the ray tracer; see D3D12Raytracer::BeginFrame.
+bool RTXStaticWorldValid();
+void RTXStaticWorldCaptured();
+#ifdef _WIN32
+bool RTXTextureEmits(FTextureID tex);
+#else
+static bool RTXTextureEmits(FTextureID) { return false; }
+#endif
+
+CVARD(Float, hw_rt_sprite_distance, 3072.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "ray tracing: sprites in sectors the camera cannot see are captured only this close (map units); 0 = all of them")
+
+//-----------------------------------------------------------------------------
+
+void HWDrawInfo::CreateGlobalScene()
+{
+	rtGlobalPass = true;
+
+	// Walls and flats first, and only when they have changed.
+	//
+	// They are the static part of the level: captured once, kept across frames
+	// in the front of the geometry buffers, and re-walked only when the map
+	// itself moves - a door, a lift, an animated flat. Everything after this
+	// point is rebuilt every frame.
+	if (!RTXStaticWorldValid())
+	{
+		// Flats, per section (sections own the triangulated plane meshes).
+		for (unsigned i = 0; i < sections.Size(); i++)
+		{
+			HWFlat flat;
+			flat.ProcessSector(this, &sector[sections[i].sector], (int)i);
+		}
+
+		// All walls of all sectors.
+		for (unsigned snum = 0; snum < sector.Size(); snum++)
+		{
+			auto sec = &sector[snum];
+			for (unsigned w = 0; w < sec->walls.Size(); w++)
+			{
+				auto wal = &sec->walls[w];
+				HWWall hwwall;
+				hwwall.Process(this, wal, sec, wal->nextsector < 0 ? nullptr : &sector[wal->nextsector]);
+			}
+		}
+
+		RTXStaticWorldCaptured();
+	}
+
+	// Sprites from every sector the camera can see, and from the others only
+	// close by, so off-screen enemies/props near the player still cast
+	// shadows and light. The whole map's were 13,000 sprites a frame on
+	// Shrapnel City: most of its CPU time, for things nobody could see or be
+	// lit by. A light authored as one (materials.txt) is kept wherever it is.
+	// Same filters as BunchDrawer::ProcessSection.
+	const BitArray& seen = mDrawer.GotSector();
+	const double spriteDist2 = double(hw_rt_sprite_distance) * hw_rt_sprite_distance;
+	const DVector2 eye(Viewpoint.Pos.X, -Viewpoint.Pos.Y);
+	bool spriteroom = true;
+	for (unsigned snum = 0; snum < sector.Size() && spriteroom; snum++)
+	{
+		const bool sectorSeen = hw_rt_sprite_distance <= 0 || (snum < (unsigned)seen.Size() && seen[snum]);
+		CoreSectIterator it(snum);
+		while (auto actor = it.Next())
+		{
+			if ((actor->spr.cstat & CSTAT_SPRITE_INVISIBLE) || actor->spr.scale.X == 0 || actor->spr.scale.Y == 0)
+				continue;
+
+			auto tex = actor->spr.spritetexture();
+			if (!tex.isValid()) continue;
+			if (!sectorSeen && (actor->spr.pos.XY() - eye).LengthSquared() > spriteDist2 && !RTXTextureEmits(tex)) continue;
+			auto tx = TexMan.GetGameTexture(tex);
+			if (tx->GetUseType() == ETextureType::FirstDefined && (actor->spr.cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FACING) continue;
+
+			// No backface cull here, unlike the drawing path.
+			//
+			// That test drops a one-sided wall sprite whose face points away
+			// from the viewpoint. For rendering that is free; for ray tracing
+			// it means the sprite leaves the acceleration structure, so it
+			// stops occluding AND stops emitting the moment the camera crosses
+			// to its far side - lighting that changes with where the player
+			// stands. Duke's wall posters are exactly this kind of sprite and
+			// some of them are the brightest emitters in a level. Whether an
+			// emitter faces the receiver is decided per light sample in the
+			// shader, which is where it belongs.
+			if (!renderAddTsprite(tsprites, actor))
+			{
+				// The array is a fixed size and the whole map is being fed
+				// through it, so this is reachable - and silently losing
+				// emitters and occluders looks exactly like a lighting bug.
+				static bool warned = false;
+				if (!warned)
+				{
+					warned = true;
+					Printf(TEXTCOLOR_ORANGE "RT: sprite list full - some sprites are "
+						"missing from the ray traced scene\n");
+				}
+				spriteroom = false;
+				break;
+			}
+		}
+	}
+
+	// rtGlobalPass deliberately stays SET here.
+	//
+	// This collects sprites into tsprites; they only become geometry later, in
+	// processSprites/DispatchSprites, which CreateScene calls after this
+	// returns. Clearing the flag here meant every sprite cull the flag exists
+	// to suppress was back in force by the time it mattered - the one-sided
+	// wall-sprite cull, the floor-sprite cull, the winding flip - so all those
+	// `!di->rtGlobalPass` guards were dead code for sprites.
+	//
+	// The symptom was an emitter entering and leaving the acceleration
+	// structure with the player's position: a VIEWSCREEN quad present standing
+	// inside a room (183 emissive triangles) and absent standing outside it
+	// (181), reproducibly, at the same 115-unit distance from the screen. A
+	// light that is not in the structure cannot be sampled, however good the
+	// sampling is. CreateScene clears the flag once the sprites are through.
+}
+
+//-----------------------------------------------------------------------------
+//
 // CreateScene
 //
 // creates the draw lists for the current scene
@@ -378,19 +516,40 @@ void HWDrawInfo::CreateScene(bool portal)
 	ingeo = false;
 	geoofs = { 0,0 };
 
-	if(!portal) mClipper->SetVisibleRange(vp.RotAngle, a1);
-
-	if (a1 != 0xffffffff) mDrawer.Init(this, mClipper, vp.Pos.XY(), vp.RotAngle - a1, vp.RotAngle + a1);
-	else mDrawer.Init(this, mClipper, vp.Pos.XY(), 0, 0);
-	if (vp.SectNums)
-		mDrawer.RenderScene(vp.SectNums, vp.SectCount, portal);
+	bool globalScene = !portal && RTXWantsGlobalGeometry();
+	if (globalScene)
+	{
+		// Which sectors the camera can see, the way the normal renderer finds
+		// them, but making nothing: CreateGlobalScene keeps the sprites there.
+		mClipper->SetVisibleRange(vp.RotAngle, a1);
+		if (a1 != 0xffffffff) mDrawer.Init(this, mClipper, vp.Pos.XY(), vp.RotAngle - a1, vp.RotAngle + a1);
+		else mDrawer.Init(this, mClipper, vp.Pos.XY(), 0, 0);
+		mDrawer.visibilityOnly = true;
+		if (vp.SectNums)
+			mDrawer.RenderScene(vp.SectNums, vp.SectCount, portal);
+		else
+			mDrawer.RenderScene(&vp.SectCount, 1, portal);
+		mDrawer.visibilityOnly = false;
+		CreateGlobalScene();
+	}
 	else
-		mDrawer.RenderScene(&vp.SectCount, 1, portal);
+	{
+		if(!portal) mClipper->SetVisibleRange(vp.RotAngle, a1);
+
+		if (a1 != 0xffffffff) mDrawer.Init(this, mClipper, vp.Pos.XY(), vp.RotAngle - a1, vp.RotAngle + a1);
+		else mDrawer.Init(this, mClipper, vp.Pos.XY(), 0, 0);
+		if (vp.SectNums)
+			mDrawer.RenderScene(vp.SectNums, vp.SectCount, portal);
+		else
+			mDrawer.RenderScene(&vp.SectCount, 1, portal);
+	}
 
 	SetupSprite.Clock();
 	// vp is in render space, so we must convert back.
 	gi->processSprites(tsprites, DVector3(vp.Pos.X, -vp.Pos.Y, -vp.Pos.Z), DAngle::fromBam(vp.RotAngle), vp.TicFrac);
 	DispatchSprites();
+	// The sprites are geometry now, so the global pass is genuinely over.
+	rtGlobalPass = false;
 	SetupSprite.Unclock();
 
 	GeoEffect eff;
@@ -399,7 +558,7 @@ void HWDrawInfo::CreateScene(bool portal)
 	auto orgdrawsectp = drawsectp;
 	// RR geometry hack. Ugh...
 	// This just adds to the existing render list, so we must offset the effect areas to the same xy-space as the main one as we cannot change the view matrix.
-	if (gi->GetGeoEffect(&eff, drawsectp))
+	if (!globalScene && gi->GetGeoEffect(&eff, drawsectp))
 	{
 		ingeo = true;
 		geoofs = { (float)eff.geox[0], (float)eff.geoy[0] };

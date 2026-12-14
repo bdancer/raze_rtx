@@ -87,6 +87,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "gameinput.h"
 
 #include "buildtiles.h"
+#include "launcher/launchermods.h"
 
 void LoadHexFont(const char* filename);
 void InitWidgetResources(const char* basewad);
@@ -210,11 +211,37 @@ bool System_WantGuiCapture()
 	{
 		wantCapt = (menuactive == MENU_On || menuactive == MENU_OnNoPause);
 	}
+
+	// While this is set, mouse events are routed to the UI instead of the
+	// player, so a term stuck on reads as a mouse that cannot aim even though
+	// the keyboard still works. Log which term is responsible.
+	{
+		static int last = -1;
+		int state = (int)wantCapt | ((int)menuactive << 1) | ((int)ConsoleState << 4) |
+			((chatmodeon != 0) << 8);
+		if (state != last)
+		{
+			last = state;
+			Printf("guicapture %d (menuactive %d, consolestate %d, chatmodeon %d)\n",
+				(int)wantCapt, (int)menuactive, (int)ConsoleState, (int)chatmodeon);
+		}
+	}
 	return wantCapt;
 }
 
 bool System_DispatchEvent(event_t* ev)
 {
+	// Are mouse deltas reaching the player at all? This is the hand-off point:
+	// with GUI capture on they go to the UI instead, which is a mouse that
+	// cannot aim while the keyboard, on a separate path, still works.
+	if (ev->type == EV_Mouse)
+	{
+		static int seen = 0;
+		if ((seen++ % 120) == 0)
+			Printf("EV_Mouse dx %.2f dy %.2f -> %s\n", ev->x, ev->y,
+				System_WantGuiCapture() ? "UI (guicapture on)" : "player");
+	}
+
 	if (ev->type == EV_Mouse && !System_WantGuiCapture())
 	{
 		gameInput.MouseAddToPos(ev->x, ev->y);
@@ -235,9 +262,11 @@ bool System_NetGame()
 	return false;	// fixme later. For now there is no netgame support.
 }
 
+bool RTXEditorWantsNativeMouse();	// d3d12/d3d12_editor.cpp
+
 bool System_WantNativeMouse()
 {
-	return false;
+	return RTXEditorWantsNativeMouse();
 }
 
 static bool System_CaptureModeInGame()
@@ -410,8 +439,17 @@ void UserConfig::ProcessOptions()
 	CommandName = Args->CheckValue("-name");
 
 	static const char* nomos[] = { "-nomonsters", "-nodudes", "-nocreatures", nullptr };
+	// Read before collecting, not after.
+	//
+	// CollectFiles rewrites the argument list for the parameter it is given -
+	// and since this one is never meant to carry a filename, it collects
+	// nothing and the switch is gone by the time CheckParm looks for it. So
+	// -nomonsters parsed as 0 no matter how it was spelled, and every level
+	// came up full of enemies. The aliases have to be checked too, which is
+	// the whole reason the alias list exists.
+	nomonsters = Args->CheckParm("-nomonsters") || Args->CheckParm("-nodudes")
+		|| Args->CheckParm("-nocreatures");
 	Args->CollectFiles("-nomonsters", nomos, ".---");	// this shouldn't collect any file names at all so use a nonsense extension
-	nomonsters = Args->CheckParm("-nomonsters");
 
 	static const char* acons[] = { "-addcon", "-mx", nullptr };
 	Args->CollectFiles("-addcon", acons, ".con");
@@ -611,6 +649,8 @@ int GameMain()
 		nullptr,
 		[]() ->FConfigFile* { return GameConfig; },
 		WantEscape,
+		nullptr,
+		System_MenuDrawn,
 	};
 
 	try
@@ -705,11 +745,33 @@ void SetDefaultStrings()
 //
 //==========================================================================
 
+// The launcher's High Resolution Pack and mod/map, as if they had been given
+// with -file, -con and -map. Only when the launcher was shown: a run started
+// with -nosetup (every test) must not pick up whatever was chosen last time.
+static void ApplyLauncherChoice(int gameflags)
+{
+	if (!launcherChoice.shown) return;
+	// The pack, the mods and the maps are all Duke 3D's: on Nam, WW2GI, Blood or
+	// Redneck Rampage they would replace the wrong tiles and scripts.
+	if (!LauncherIsDuke(gameflags)) return;
+	TArray<FString> files;
+	if (launcherChoice.hrp) files.Push(LauncherFindHRP());
+	for (auto& f : launcherChoice.mod.files) files.Push(f);
+	if (files.Size())
+	{
+		if (!userConfig.AddFiles) userConfig.AddFiles.reset(new FArgs);
+		for (auto& f : files) userConfig.AddFiles->AppendArg(f);
+	}
+	if (launcherChoice.mod.con.Len()) userConfig.DefaultCon = launcherChoice.mod.con;
+	if (launcherChoice.mod.map.Len()) userConfig.CommandMap = launcherChoice.mod.map;
+}
+
 static TArray<GrpEntry> SetupGame()
 {
 	// Startup dialog must be presented here so that everything can be set up before reading the keybinds.
 
 	auto groups = GrpScan();
+	LauncherAddCustomGames(groups);
 	if (groups.Size() == 0)
 	{
 		// Abort if no game data found.
@@ -809,8 +871,14 @@ static TArray<GrpEntry> SetupGame()
 			if (groups.Size() > 1)
 			{
 				TArray<WadStuff> wads;
+				launcherKnownGames.Clear();
+				launcherGameFlags.Clear();
 				for (auto& found : groups)
 				{
+					FString known = found.FileName;
+					FixPathSeperator(known);
+					launcherKnownGames.Push(known);
+					launcherGameFlags.Push(found.FileInfo.flags);
 					WadStuff stuff;
 					stuff.Name = found.FileInfo.name;
 					stuff.Path = ExtractFileBase(found.FileName.GetChars());
@@ -833,6 +901,7 @@ static TArray<GrpEntry> SetupGame()
 					autoloadwidescreen = !!(flags & 8);
 					// The newly selected IWAD becomes the new default
 					defaultiwad = groups[pick].FileInfo.name.GetChars();
+					ApplyLauncherChoice(groups[pick].FileInfo.flags);
 				}
 				groupno = pick;
 			}
@@ -1048,6 +1117,9 @@ int RunGame()
 	userConfig.ProcessOptions();
 	GetGames();
 	auto usedgroups = SetupGame();
+	// The launcher was closed: quit before the game's window exists, or it
+	// opens (fullscreen) for a moment only to close again.
+	if (usedgroups.Size() == 0) return 0;
 
 	V_InitScreenSize();
 	V_InitScreen();

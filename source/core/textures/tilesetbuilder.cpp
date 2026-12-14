@@ -33,6 +33,7 @@
 **
 */
 
+#include <map>
 #include "image.h"
 #include "texturemanager.h"
 #include "m_crc32.h"
@@ -276,8 +277,43 @@ static void SubstituteRotations(int firsttileid, const char* basename, int numfr
 	}
 }
 
+// Names are registered as aliases, which only resolve name -> texture. The
+// editor needs the other direction: given a tile, what is it called. The map
+// is filled here because this is the only place that knows how many frames a
+// name covers, so every frame of an animation reports its base name rather
+// than an anonymous number.
+static std::map<int, FString> sTileNames;
+// Tile numbers are what materials are keyed by; texture ids are offset
+// from them by wherever the art was loaded.
+static int sTileBase = 0;
+
+int RTXTileFromTexID(int texid) { return texid - sTileBase; }
+
+const char* RTXTileName(int texid)
+{
+	auto it = sTileNames.find(texid);
+	return it == sTileNames.end() ? nullptr : it->second.GetChars();
+}
+
+// The whole table, so an editor can match a pattern against every name in the
+// game rather than only the ones currently on screen - "everything called
+// EXPLOSION*" has to include explosions that are not happening yet.
+void RTXForEachTileName(void* ctx, void (*fn)(void*, int, const char*))
+{
+	for (const auto& e : sTileNames)
+		fn(ctx, e.first - sTileBase, e.second.GetChars());
+}
+
+unsigned RTXDumpTileNames(FILE* f)
+{
+	for (const auto& e : sTileNames)
+		fprintf(f, "%d %s\n", e.first - sTileBase, e.second.GetChars());
+	return (unsigned)sTileNames.size();
+}
+
 void LoadAliases(int firsttileid, int maxarttile)
 {
+	sTileBase = firsttileid;
 	int lump, lastlump = 0;
 	while ((lump = fileSystem.FindLump("TEXNAMES", &lastlump, false)) != -1)
 	{
@@ -292,6 +328,7 @@ void LoadAliases(int firsttileid, int maxarttile)
 			sc.MustGetString();
 			TexMan.AddAlias(sc.String, FSetTextureID(firsttileid + tile));
 			FString basename = sc.String;
+			sTileNames[firsttileid + tile] = basename;
 			if (sc.CheckString(","))
 			{
 				sc.MustGetNumber();
@@ -322,6 +359,10 @@ void LoadAliases(int firsttileid, int maxarttile)
 					sc.ScriptMessage("%d: Bad order\n", order);
 					continue;
 				}
+				// Every frame answers to the base name, so a pattern like
+				// EXPLOSION* covers a whole animation instead of one frame.
+				for (int fr = 0; fr < numframes * numrotations; fr++)
+					sTileNames[firsttileid + tile + fr] = basename;
 				GenerateRotations(firsttileid, basename.GetChars(), tile, numframes, numrotations, order);
 				if (sc.CheckString(","))
 				{

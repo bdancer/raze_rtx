@@ -10,7 +10,7 @@
 class ImageImpl : public Image
 {
 public:
-	ImageImpl(int width, int height, ImageFormat format, const void* data) : Width(width), Height(height), Format(format)
+	ImageImpl(int width, int height, ImageFormat format, const void* data, double scale) : Width(width), Height(height), Format(format), Scale(scale)
 	{
 		Data = std::make_unique<uint32_t[]>(width * height);
 		if (data)
@@ -27,6 +27,11 @@ public:
 		return Height;
 	}
 
+	double GetScale() const override
+	{
+		return Scale;
+	}
+
 	ImageFormat GetFormat() const override
 	{
 		return Format;
@@ -40,12 +45,13 @@ public:
 	int Width = 0;
 	int Height = 0;
 	ImageFormat Format = {};
+	double Scale = 1.0;
 	std::unique_ptr<uint32_t[]> Data;
 };
 
-std::shared_ptr<Image> Image::Create(int width, int height, ImageFormat format, const void* data)
+std::shared_ptr<Image> Image::Create(int width, int height, ImageFormat format, const void* data, double scale)
 {
-	return std::make_shared<ImageImpl>(width, height, format, data);
+	return std::make_shared<ImageImpl>(width, height, format, data, scale);
 }
 
 std::shared_ptr<Image> Image::LoadResource(const std::string& resourcename, double dpiscale)
@@ -70,7 +76,7 @@ std::shared_ptr<Image> Image::LoadResource(const std::string& resourcename, doub
 		if (result != 0)
 			throw std::runtime_error("Could not decode PNG file");
 
-		return Image::Create(width, height, ImageFormat::R8G8B8A8, pixels.data());
+		return Image::Create(width, height, ImageFormat::R8G8B8A8, pixels.data(), dpiscale);
 	}
 	else if (extension == "svg")
 	{
@@ -85,7 +91,7 @@ std::shared_ptr<Image> Image::LoadResource(const std::string& resourcename, doub
 		{
 			int width = (int)(svgimage->width * dpiscale);
 			int height = (int)(svgimage->height * dpiscale);
-			std::shared_ptr<Image> image = Image::Create(width, height, ImageFormat::R8G8B8A8, nullptr);
+			std::shared_ptr<Image> image = Image::Create(width, height, ImageFormat::R8G8B8A8, nullptr, dpiscale);
 
 			NSVGrasterizer* rast = nsvgCreateRasterizer();
 			if (!rast)

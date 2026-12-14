@@ -10,6 +10,41 @@
 struct FColormap;
 class IVertexBuffer;
 class IIndexBuffer;
+class FGameTexture;
+
+// A posed HD-pack model standing in for a sprite (see HWSprite::DrawModel),
+// as the ray tracer needs it beyond what an ordinary draw carries.
+struct FModelDrawInfo
+{
+	const void* vertices;		// the draw's vertices, in ordinary memory: reading
+								// them back from the mapped stream buffer is slow
+	const uint32_t* normals;	// one per vertex, packed by PackOctNormal
+	const void* surface;		// identifies the model surface across frames
+	FGameTexture* tile;			// the tile it replaces, which names it
+	FGameTexture* glow;			// its glow skin, or null
+};
+
+// A unit-ish normal in 32 bits (octahedral, 16 bits per axis) as the ray
+// tracer stores it; 0 means "none". It need not be normalised first.
+inline uint32_t PackOctNormal(const float* n)
+{
+	const float l1 = fabsf(n[0]) + fabsf(n[1]) + fabsf(n[2]);
+	if (l1 < 1e-12f) return 0;
+	const float r = 1.0f / l1;
+	float x = n[0] * r, y = n[1] * r;
+	if (n[2] < 0)
+	{
+		const float ox = (1.0f - fabsf(y)) * (x >= 0 ? 1.0f : -1.0f);
+		const float oy = (1.0f - fabsf(x)) * (y >= 0 ? 1.0f : -1.0f);
+		x = ox;
+		y = oy;
+	}
+	// +0.5 and truncate: lrintf was a library call per component.
+	x = x * 0.5f + 0.5f; x = x < 0 ? 0 : x > 1 ? 1 : x;
+	y = y * 0.5f + 0.5f; y = y < 0 ? 0 : y > 1 ? 1 : y;
+	const uint32_t packed = (uint32_t)(x * 65535.0f + 0.5f) | ((uint32_t)(y * 65535.0f + 0.5f) << 16);
+	return packed ? packed : 1;
+}
 
 enum EClearTarget
 {
@@ -215,6 +250,16 @@ protected:
 	uint8_t mTextureMatrixEnabled : 1;
 	uint8_t mSplitEnabled : 1;
 	uint8_t mBrightmapEnabled : 1;
+	// Set while drawing a sprite of any alignment. Ray tracing needs this:
+	// facing sprites come through as a 4-vertex strip, but wall- and
+	// floor-aligned ones (fire, burning debris) are drawn by the wall and
+	// flat paths and are otherwise indistinguishable from level geometry.
+	uint8_t mSpriteDraw : 1;
+	uint8_t mSpriteIsViewOwner : 1;	// sprite belongs to the player holding the camera
+	uint32_t mSurfaceId;			// which map surface this draw is, for per-polygon edits
+	const char* mSpriteClass;	// actor class behind a sprite draw, for the editor
+	const void* mSpriteOwner;	// the actor itself: identifies it from frame to frame
+	const FModelDrawInfo* mModelDraw;	// set while drawing a posed model
 
 	int mLightIndex;
 	int mBoneIndexBase;
@@ -268,6 +313,12 @@ public:
 		mModelMatrixEnabled = false;
 		mTextureMatrixEnabled = false;
 		mSplitEnabled = false;
+		mSpriteDraw = false;
+		mSpriteIsViewOwner = false;
+		mSurfaceId = 0;
+		mSpriteClass = nullptr;
+		mSpriteOwner = nullptr;
+		mModelDraw = nullptr;
 		mStreamData.uAddColor = 0;
 		mStreamData.uObjectColor = 0xffffffff;
 		mStreamData.uObjectColor2 = 0;
@@ -436,6 +487,28 @@ public:
 	void EnableModelMatrix(bool on)
 	{
 		mModelMatrixEnabled = on;
+	}
+
+	// Marks the following draws as sprite geometry (any alignment).
+	void SetSurfaceId(uint32_t id)
+	{
+		mSurfaceId = id;
+	}
+	// The class name outlives the frame (it belongs to the type), so a
+	// pointer is enough and no string is copied per draw.
+	void SetSpriteClass(const char* name, const void* owner = nullptr)
+	{
+		mSpriteClass = name;
+		mSpriteOwner = owner;
+	}
+	void SetModelDraw(const FModelDrawInfo* info)
+	{
+		mModelDraw = info;
+	}
+	void SetSpriteDraw(bool on, bool viewOwner = false)
+	{
+		mSpriteDraw = on;
+		mSpriteIsViewOwner = on && viewOwner;
 	}
 
 	void EnableTextureMatrix(bool on)

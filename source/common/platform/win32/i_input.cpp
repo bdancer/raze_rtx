@@ -359,6 +359,20 @@ LRESULT CALLBACK WndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		return DefWindowProc(hWnd, message, wParam, lParam);
 	}
 
+	// A click into the window, by the person: the game may take the mouse now
+	// even with i_nostealfocus (see I_CheckNativeMouse). Losing focus ends it.
+	{
+		extern bool I_UserClickedIn;
+		if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN) && GetForegroundWindow() == hWnd && !I_UserClickedIn)
+		{
+			I_UserClickedIn = true;
+			I_CheckNativeMouse(false, false);
+			return 0;	// the click only takes the mouse; it does not also fire
+		}
+		if (message == WM_KILLFOCUS || (message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE))
+			I_UserClickedIn = false;
+	}
+
 	if (CallHook(Keyboard, hWnd, message, wParam, lParam, &result))
 	{
 		return result;
@@ -614,6 +628,18 @@ void I_GetEvent ()
 //
 void I_StartTic ()
 {
+	// Temporary trace: a stuck menu state releases the mouse in fullscreen
+	// while gameplay is on screen, which reads as a dead mouse.
+	{
+		extern int I_TraceMenuState();
+		static int lastMenu = -1;
+		int m = I_TraceMenuState();
+		if (m != lastMenu)
+		{
+			lastMenu = m;
+			Printf("menuactive -> %d\n", m);
+		}
+	}
 	BlockMouseMove--;
 	buttonMap.ResetButtonTriggers ();
 	I_CheckGUICapture ();

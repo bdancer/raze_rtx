@@ -32,6 +32,7 @@
 #include "hw_renderstate.h"
 #include "hw_skydome.h"
 #include "hw_drawstructs.h"
+#include "hw_surfaceid.h"
 #include "hw_vertexmap.h"
 #include "buildtiles.h"
 #include "gamefuncs.h"
@@ -40,6 +41,11 @@
 
 #include "v_video.h"
 #include "flatvertices.h"
+
+#ifdef _WIN32
+// D3D12 ray tracer: sky-wall capture during the full-map pass (d3d12_raytrace.cpp)
+void RTXCaptureSkyQuad(float x1, float y1, float x2, float y2, float t1, float t2, float b1, float b2);
+#endif
 
 DCoreActor* wall_to_sprite_actors[8]; // gets updated each frame. Todo: Encapsulate this better without having to permanently store actors in the wall object.
 
@@ -267,6 +273,21 @@ void HWWall::RenderTranslucentWall(HWDrawInfo *di, FRenderState &state)
 void HWWall::DrawWall(HWDrawInfo *di, FRenderState &state, bool translucent)
 {
 	rendered_lines++;
+	// The ray tracer may still hold this wall from last frame (hw_surfaceid.h).
+	// Everything the drawing below reads is in the key; vertices are only made
+	// here, from these fields. (Where neighbouring sectors split an edge only
+	// adds points along it, so the shape does not depend on them.)
+	uint64_t rtItem = 0;
+	if (!translucent && seg && !Sprite && RTXItemsOn())
+	{
+		RTXItemKey k;
+		k << texture << glseg.x1 << glseg.x2 << glseg.y1 << glseg.y2 << glseg.fracleft << glseg.fracright
+			<< ztop << zbottom << tcs << alpha << RenderStyle.AsDWORD << visibility << shade << palette << fade.d
+			<< flags << type << seg << frontsector << backsector << walldist << curbasepal << GlobalMapFog.d;
+		rtItem = k.h | 1;
+		if (RTXReplayItem(rtItem)) return;
+	}
+	gRTXItem = rtItem;
 	if (screen->BuffersArePersistent())
 	{
 		/*
@@ -279,6 +300,10 @@ void HWWall::DrawWall(HWDrawInfo *di, FRenderState &state, bool translucent)
 	}
 
 	state.SetNormal(glseg.Normal());
+	// wall-aligned sprites (fire, burning debris) come through here
+	state.SetSpriteDraw(Sprite != nullptr);
+	// Name this piece of wall so the editor can light it on its own.
+	state.SetSurfaceId(seg ? RTXWallSurface(::wall.IndexOf(seg), type) : RTX_SURF_NONE);
 	if (!translucent)
 	{
 		RenderTexturedWall(di, state, HWWall::RWF_TEXTURED);
@@ -300,6 +325,9 @@ void HWWall::DrawWall(HWDrawInfo *di, FRenderState &state, bool translucent)
 			break;
 		}
 	}
+	state.SetSpriteDraw(false);
+	state.SetSurfaceId(RTX_SURF_NONE);
+	gRTXItem = 0;
 }
 
 //==========================================================================
@@ -461,6 +489,55 @@ void HWWall::PutWall(HWDrawInfo *di, bool translucent)
 
 void HWWall::PutPortal(HWDrawInfo *di, int ptype, int plane)
 {
+	// Full-map RT pass: only the sky portal may exist (it feeds the miss
+	// shader's sky texture); mirrors/line portals of off-screen walls must
+	// not spawn extra render passes. Sky walls additionally enter the ray
+	// tracer as sealing sky surfaces - Build maps place unrelated rooms
+	// behind them in world space.
+	if (di->rtGlobalPass)
+	{
+		// A mirror is a wall to the ray tracer, not a portal.
+		//
+		// Every non-sky portal used to return here, so a mirror contributed no
+		// geometry at all - a hole in the acceleration structure. Rays went
+		// straight through where the glass should be and hit the sky, so a
+		// mirror rendered as the outdoor environment.
+		//
+		// Putting the wall in gives it a surface to hit. What it then looks
+		// like is the material's business: the renderer recognises the mirror
+		// texture and gives it a smooth metallic surface, so the reflection is
+		// traced rather than faked with an environment map. This is the one
+		// case where ray tracing does less work than the raster path, which
+		// needs a whole extra render pass per mirror.
+		if (ptype == PORTALTYPE_MIRROR)
+		{
+			// The texture has to be set first. This call site goes straight
+			// from seg->portalflags to PutPortal without ever assigning one -
+			// a portal has no surface to draw - and PutWall dereferences it
+			// unguarded (texture->isHardwareCanvas()). Calling it with the
+			// wall as-is read address 0 on the first frame of the level.
+			if (!TexMan.mirrorTexture.isValid()) return;
+			texture = TexMan.GetGameTexture(TexMan.mirrorTexture, false);
+			// The base texture as well as the game texture: PutWall calls
+			// texture->isHardwareCanvas(), which is Base->isHardwareCanvas()
+			// with no null check of its own, so a game texture whose base has
+			// not been created is a call through a null vtable.
+			if (!texture || !texture->GetTexture()) return;
+			type = RENDERWALL_M1S;
+			tcs[UPLFT].u = tcs[LOLFT].u = 0.f;
+			tcs[UPRGT].u = tcs[LORGT].u = 1.f;
+			tcs[UPLFT].v = tcs[UPRGT].v = 0.f;
+			tcs[LOLFT].v = tcs[LORGT].v = 1.f;
+			PutWall(di, false);
+			return;
+		}
+		if (ptype != PORTALTYPE_SKY) return;
+#ifdef _WIN32
+		RTXCaptureSkyQuad(glseg.x1, glseg.y1, glseg.x2, glseg.y2,
+			ztop[0], ztop[1], zbottom[0], zbottom[1]);
+#endif
+	}
+
 	HWPortal * portal = nullptr;
 
 	MakeVertices(di, false);
@@ -1141,7 +1218,21 @@ void HWWall::ProcessWallSprite(HWDrawInfo* di, tspritetype* spr, sectortype* sec
 	glseg.x2 = pos[1].X;
 	glseg.y2 = -pos[1].Y;
 
-	if (spr->cstat & CSTAT_SPRITE_ONE_SIDE)
+	// Not during the full-map pass that feeds the ray tracer.
+	//
+	// This drops a one-sided wall sprite when the viewpoint is behind its
+	// plane. For drawing that is free - you cannot see it anyway - but the
+	// ray tracer needs it present whatever side the camera is on, or the
+	// sprite stops occluding AND stops emitting the moment the player walks
+	// past it. Duke's posters and signs are one-sided wall sprites and some
+	// are the brightest emitters in a level, so crossing that plane changed
+	// the lighting of the whole room. Whether an emitter faces a receiver is
+	// decided per light sample in the shader, which is the right place for it.
+	//
+	// This is the second cull of exactly this kind; the other is in
+	// HWDrawInfo::CreateGlobalScene, which decides whether the sprite is put
+	// in the list at all. Removing only that one left this to do the same job.
+	if ((spr->cstat & CSTAT_SPRITE_ONE_SIDE) && !di->rtGlobalPass)
 	{
 		if (PointOnLineSide(di->Viewpoint.Pos.X, di->Viewpoint.Pos.Y, glseg.x1, glseg.y1, glseg.x2 - glseg.x1, glseg.y2 - glseg.y1) <= 0)
 		{
@@ -1250,7 +1341,14 @@ void HWWall::ProcessWallSprite(HWDrawInfo* di, tspritetype* spr, sectortype* sec
 		return; // nothing left to render.
 
 	// If the sprite is backward, flip it around so that we have guaranteed orientation when this is about to be sorted.
-	if (PointOnLineSide(di->Viewpoint.Pos.X, di->Viewpoint.Pos.Y, glseg.x1, glseg.y1, glseg.x2 - glseg.x1, glseg.y2 - glseg.y1 ) < 0)
+	//
+	// Not for the RT pass. This reverses the vertex winding, and the winding
+	// is what gives the captured triangle its normal - so the same surface
+	// ends up facing one way or the other purely according to where the
+	// player is standing. Sorting does not matter to a ray tracer, and the
+	// shading normal is flipped toward the ray anyway.
+	if (!di->rtGlobalPass &&
+		PointOnLineSide(di->Viewpoint.Pos.X, di->Viewpoint.Pos.Y, glseg.x1, glseg.y1, glseg.x2 - glseg.x1, glseg.y2 - glseg.y1 ) < 0)
 	{
 		std::swap(glseg.x1, glseg.x2);
 		std::swap(glseg.y1, glseg.y2);

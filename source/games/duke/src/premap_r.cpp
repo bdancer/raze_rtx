@@ -31,6 +31,8 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 #include "mapinfo.h"
 #include "dukeactor.h"
 #include "precache.h"
+#include "gamevar.h"
+#include "conext.h"
 
 BEGIN_DUKE_NS 
 
@@ -162,6 +164,7 @@ void prelevel_r(int g, TArray<DDukeActor*>& actors)
 	while (auto ac = it.Next())
 	{
 		LoadActor(ac, -1, -1);
+		OnEvent(EVENT_LOADACTOR, -1, ac, -1);
 
 		if (ac->spr.lotag == -1 && (ac->spr.cstat & CSTAT_SPRITE_ALIGNMENT_WALL))
 		{

@@ -14,6 +14,9 @@ public:
 
 	double GetPreferredHeight() const;
 
+	// Filled with the accent colour: the one main action of a window.
+	void SetPrimary(bool value) { primary = value; Update(); }
+
 	void Click();
 
 	std::function<void()> OnClick;
@@ -32,4 +35,5 @@ private:
 	std::string text;
 	bool buttonDown = false;
 	bool hot = false;
+	bool primary = false;
 };

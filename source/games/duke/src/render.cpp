@@ -39,6 +39,9 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 extern PalEntry GlobalMapFog;
 extern float GlobalFogDensity;
 
+// Defined in core/rtx_editorlink.cpp, outside the game namespace.
+bool RTXPlaysimIsFrozen();	// not RTXPlaysimFrozen(): that one consumes a pending step
+
 BEGIN_DUKE_NS
 
 //---------------------------------------------------------------------------
@@ -217,6 +220,18 @@ void displayrooms(int snum, double interpfrac, bool sceneonly)
 {
 	DVector3 cpos;
 	DRotator cangles;
+
+	// With the playsim held still, land on the simulated state rather than
+	// part way to it.
+	//
+	// interpfrac comes from I_GetTimeFrac, which sawtooths 0 to 1 every tic of
+	// *wall clock* time whether or not the playsim advanced. Frozen, an actor's
+	// position and the backup it interpolates from both stop - but they stop
+	// holding different values, so the view kept sliding between the two,
+	// thirty-five times a second. That is the shake while the editor is open:
+	// the camera oscillating between where the player was and where they got
+	// to on the last tic before the freeze.
+	if (RTXPlaysimIsFrozen()) interpfrac = 1.;
 
 	DDukePlayer* p = getPlayer(snum);
 

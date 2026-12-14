@@ -8,6 +8,8 @@ class LauncherWindow;
 class TextLabel;
 class CheckboxLabel;
 class ListView;
+class TextEdit;
+class PushButton;
 
 class SettingsPage : public Widget
 {
@@ -20,6 +22,8 @@ public:
 private:
 	void OnLanguageChanged(int i);
 	void OnGeometryChanged() override;
+	void SaveModPaths();
+	void AddModFolder();
 
 	LauncherWindow* Launcher = nullptr;
 
@@ -37,8 +41,12 @@ private:
 	CheckboxLabel* VulkanCheckbox = nullptr;
 	CheckboxLabel* OpenGLCheckbox = nullptr;
 	CheckboxLabel* GLESCheckbox = nullptr;
+	CheckboxLabel* D3D12Checkbox = nullptr;
 #endif
 	ListView* LangList = nullptr;
+	TextLabel* ModPathsLabel = nullptr;
+	TextEdit* ModPathsEdit = nullptr;
+	PushButton* AddFolderButton = nullptr;
 
 	int* AutoloadFlags = nullptr;
 

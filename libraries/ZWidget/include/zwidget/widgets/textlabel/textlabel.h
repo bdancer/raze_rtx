@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../../core/widget.h"
+#include "../../core/palette.h"
 
 enum TextLabelAlignment
 {
@@ -21,6 +22,8 @@ public:
 	void SetTextAlignment(TextLabelAlignment alignment);
 	TextLabelAlignment GetTextAlignment() const;
 
+	void SetTextColor(const Colorf& color);
+
 	double GetPreferredWidth() const;
 	double GetPreferredHeight() const;
 
@@ -30,4 +33,5 @@ protected:
 private:
 	std::string text;
 	TextLabelAlignment textAlignment = TextLabelAlignment::Left;
+	Colorf textColor = Palette::Paper();
 };

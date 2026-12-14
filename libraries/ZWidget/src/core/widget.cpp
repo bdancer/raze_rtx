@@ -258,6 +258,13 @@ void Widget::SetWindowBorderColor(const Colorf& color)
 	}
 }
 
+void Widget::SetWindowCustomCaption(std::function<bool(const Point& pos)> isCaption)
+{
+	Widget* w = Window();
+	if (w)
+		w->DispWindow->SetCustomCaption(std::move(isCaption));
+}
+
 void Widget::SetWindowCaptionColor(const Colorf& color)
 {
 	Widget* w = Window();
@@ -330,7 +337,7 @@ bool Widget::HasFocus()
 
 bool Widget::IsEnabled()
 {
-	return true;
+	return EnabledFlag;
 }
 
 bool Widget::IsHidden()
@@ -365,6 +372,9 @@ void Widget::SetFocus()
 
 void Widget::SetEnabled(bool value)
 {
+	if (EnabledFlag == value) return;
+	EnabledFlag = value;
+	Update();
 }
 
 void Widget::LockCursor()

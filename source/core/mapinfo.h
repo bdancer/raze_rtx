@@ -310,6 +310,7 @@ MapRecord* FindNextSecretMap(MapRecord* thismap);
 MapRecord* SetupUserMap(const char* boardfilename, const char *defaultmusic = nullptr);
 MapRecord* AllocateMap();
 
+extern TArray<VolumeRecord> volumes;
 VolumeRecord* FindVolume(int index);
 ClusterDef* FindCluster(int index);
 ClusterDef* AllocateCluster();

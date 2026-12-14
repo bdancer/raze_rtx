@@ -445,6 +445,9 @@ void M_StartControlPanel (bool makesound, bool scaleoverride)
 	}
 
 	C_HideConsole ();				// [RH] Make sure console goes bye bye.
+	// Temporary trace: an open menu releases the mouse in fullscreen, so a
+	// menu opening unnoticed reads as a dead mouse.
+	Printf("M_StartControlPanel: menu opening (makesound %d)\n", (int)makesound);
 	menuactive = MENU_On;
 	BackbuttonTime = 0;
 	BackbuttonAlpha = 0;
@@ -773,15 +776,17 @@ bool M_Responder (event_t *ev)
 			// Pop-up menu?
 			if (ev->data1 == KEY_ESCAPE)
 			{
+				Printf("menu opened by the ESCAPE key\n");
 				M_StartControlPanel(true);
 				M_SetMenu(NAME_Mainmenu, -1);
 				return true;
 			}
 			return false;
 		}
-		else if (ev->type == EV_GUI_Event && ev->subtype == EV_GUI_LButtonDown && 
+		else if (ev->type == EV_GUI_Event && ev->subtype == EV_GUI_LButtonDown &&
 				 ConsoleState != c_down && gamestate != GS_LEVEL && m_use_mouse)
 		{
+			Printf("menu opened by a mouse click (gamestate %d)\n", (int)gamestate);
 			M_StartControlPanel(true);
 			M_SetMenu(NAME_Mainmenu, -1);
 			return true;
@@ -863,6 +868,7 @@ void M_Drawer (void)
 		if (!going)
 		{
 			CurrentMenu->CallDrawer();
+			if (sysCallbacks.MenuDrawn) sysCallbacks.MenuDrawn(CurrentMenu);
 		}
 	}
 }

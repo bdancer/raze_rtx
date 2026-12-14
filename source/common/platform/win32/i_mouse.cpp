@@ -1,4 +1,4 @@
-/*
+﻿/*
 **
 **
 **---------------------------------------------------------------------------
@@ -76,6 +76,7 @@ public:
 	bool WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *result);
 	void Grab();
 	void Ungrab();
+	bool IsGrabbed() const override { return Grabbed; }
 
 protected:
 	bool Grabbed;
@@ -93,6 +94,7 @@ public:
 	bool WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *result);
 	void Grab();
 	void Ungrab();
+	bool IsGrabbed() const override { return Grabbed; }
 
 protected:
 	LPDIRECTINPUTDEVICE8 Device;
@@ -110,6 +112,7 @@ public:
 	bool WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *result);
 	void Grab();
 	void Ungrab();
+	bool IsGrabbed() const override { return Grabbed; }
 
 protected:
 	POINT UngrabbedPointerPos;
@@ -157,10 +160,14 @@ static FMouse *(*MouseFactory[])() =
 
 FMouse *Mouse;
 bool NativeMouse;
+// i_nostealfocus keeps the pointer free - except after the person clicks into
+// the window themselves: then it is theirs to play in, until it loses focus.
+bool I_UserClickedIn;
 
 bool CursorState;
 
 CVAR (Bool, use_mouse,				true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+EXTERN_CVAR(Bool, i_nostealfocus)
 CVAR (Bool, m_hidepointer,			true, 0)
 
 CUSTOM_CVAR (Int, in_mouse, 0, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
@@ -255,6 +262,12 @@ static void CenterMouse(int curx, int cury, LONG *centxp, LONG *centyp)
 //
 //==========================================================================
 
+// Temporary trace helper: menuactive is not visible from i_input.cpp.
+int I_TraceMenuState()
+{
+	return (int)menuactive;
+}
+
 void I_CheckNativeMouse(bool preferNative, bool eventhandlerresult)
 {
 	bool windowed = (screen == NULL) || !screen->IsFullscreen();
@@ -290,13 +303,18 @@ void I_CheckNativeMouse(bool preferNative, bool eventhandlerresult)
 	if (GetForegroundWindow() != mainwindow.GetHandle())
 		want_native = true;
 
+	// Nor when asked to leave the pointer alone entirely. Focus alone is not a
+	// good enough guard: the window activates itself on mode changes, and the
+	// grab warps the cursor away from whatever the person was actually doing.
+	if (i_nostealfocus && !I_UserClickedIn)
+		want_native = true;
+
 	//Printf ("%d %d %d\n", wantNative, preferNative, NativeMouse);
 
 	if (want_native != NativeMouse)
 	{
 		if (Mouse != NULL)
 		{
-			NativeMouse = want_native;
 			if (want_native)
 			{
 				BlockMouseMove = 3;
@@ -311,6 +329,33 @@ void I_CheckNativeMouse(bool preferNative, bool eventhandlerresult)
 			else
 			{
 				Mouse->Grab();
+			}
+
+			// Record what actually happened, not what was asked for. Raw
+			// input registers with RIDEV_CAPTUREMOUSE, which is refused
+			// unless the window is in the foreground at that instant - and
+			// the window can lose it between the check above and this call.
+			// Storing success regardless left the game believing it held the
+			// mouse when it did not, with no retry, so the mouse stayed dead
+			// until restart while the keyboard kept working.
+			bool wasNative = NativeMouse;
+			NativeMouse = !Mouse->IsGrabbed();
+
+			if (NativeMouse != wasNative)
+			{
+				Printf("mouse: %s (preferNative %d, focus %d, fullscreen %d, "
+					"GUICapture %d, menuactive %d)\n",
+					NativeMouse ? "RELEASED to OS" : "grabbed by game",
+					(int)preferNative,
+					(int)(GetForegroundWindow() == mainwindow.GetHandle()),
+					(int)(screen && screen->IsFullscreen()), (int)GUICapture, (int)menuactive);
+			}
+			else if (!want_native)
+			{
+				static int refusals = 0;
+				if (++refusals <= 5)
+					Printf("mouse: grab refused, will retry (focus %d)\n",
+						(int)(GetForegroundWindow() == mainwindow.GetHandle()));
 			}
 		}
 	}
@@ -1169,3 +1214,4 @@ void I_StartupMouse ()
 		NativeMouse = true;
 	}
 }
+

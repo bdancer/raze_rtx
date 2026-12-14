@@ -8,6 +8,7 @@ LauncherButtonbar::LauncherButtonbar(LauncherWindow* parent) : Widget(parent)
 {
 	PlayButton = new PushButton(this);
 	ExitButton = new PushButton(this);
+	PlayButton->SetPrimary(true);
 
 	PlayButton->OnClick = [=]() { OnPlayButtonClicked(); };
 	ExitButton->OnClick = [=]() { OnExitButtonClicked(); };

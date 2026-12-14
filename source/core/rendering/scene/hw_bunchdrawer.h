@@ -62,4 +62,8 @@ public:
 	void Init(HWDrawInfo* _di, Clipper* c, const DVector2& view, angle_t a1, angle_t a2);
 	void RenderScene(const int* viewsectors, unsigned sectcount, bool portal);
 	const BitArray& GotSector() const { return gotsector; }
+	// Only find the sectors the camera can see (GotSector): no walls, flats or
+	// sprites are made. The ray tracer's global scene uses it to leave out
+	// sprites nobody can see and that are too far away to matter.
+	bool visibilityOnly = false;
 };

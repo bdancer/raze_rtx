@@ -5,14 +5,15 @@
 
 Timer::Timer(Widget* owner) : OwnerObj(owner)
 {
-	PrevTimerObj = owner->FirstTimerObj;
-	if (PrevTimerObj)
-		PrevTimerObj->PrevTimerObj = this;
+	NextTimerObj = owner->FirstTimerObj;
+	if (NextTimerObj)
+		NextTimerObj->PrevTimerObj = this;
 	owner->FirstTimerObj = this;
 }
 
 Timer::~Timer()
 {
+	Stop();		// or it fires into the deleted owner
 	if (PrevTimerObj)
 		PrevTimerObj->NextTimerObj = NextTimerObj;
 	if (NextTimerObj)

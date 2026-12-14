@@ -47,6 +47,8 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 #include "conlabel.h"
 #include "conlabeldef.h"
 #include "gi.h"
+#include "gamevar.h"
+#include "conext.h"
 
 extern TArray<TPointer<MapRecord>> mapList;
 
@@ -61,6 +63,9 @@ enum { VERSIONCHECK = 41 };
 //---------------------------------------------------------------------------
 
 static TArray<FString> exclEpisodes;
+// EDuke32 lists as many episodes as the last 'definevolumename' says: a mod that
+// redefines episode 2 after the game's four keeps only two (Duke Hard does).
+static int lastVolumeDefined = -1;
 
 void GameInterface::AddExcludedEpisode(const FString& episode)
 {
@@ -155,6 +160,12 @@ class ConCompiler
 
 	// EDuke 2.x additions
 	int CountCaseStatements();
+
+	// EDuke32 additions (conext.h)
+	int resolveoperand(const char* text);
+	int resolvevar();
+	bool appendvar();
+	bool appendvars(int count);
 
 public:
 	void compilecon(const char* filenam);
@@ -532,7 +543,7 @@ void ConCompiler::getlabel(void)
 
 	skipcomments();
 
-	while (isalnum((uint8_t) * textptr & 0xff) == 0)
+	while (isalnum((uint8_t) * textptr & 0xff) == 0 && !(*textptr == '-' && isdigit((uint8_t)textptr[1])))
 	{
 		if (*textptr == 0x0a) line_number++;
 		textptr++;
@@ -541,7 +552,7 @@ void ConCompiler::getlabel(void)
 	}
 
 	i = 0;
-	while (ispecial(*textptr) == 0 && *textptr != ']')
+	while (ispecial(*textptr) == 0 && *textptr != ']' && i < 63)
 		parselabel[i++] = *(textptr++);
 
 	parselabel[i] = 0;
@@ -817,6 +828,95 @@ int ConCompiler::CountCaseStatements()
 //---------------------------------------------------------------------------
 //
 // 
+//
+//---------------------------------------------------------------------------
+
+
+//---------------------------------------------------------------------------
+//
+// EDuke32 operands: where a game variable is expected, a number, a define,
+// an array element (map[i]) or a struct member (userdef[].x, player[i].x,
+// sprite[i].x) is taken as well. See conext.h.
+//
+//---------------------------------------------------------------------------
+
+int ConCompiler::resolveoperand(const char* text)
+{
+	if (!*text) return -1;
+	const int var = GetDefID(text);
+	if (var >= 0) return var;
+	if (isdigit((uint8_t)text[0]) || (text[0] == '-' && isdigit((uint8_t)text[1])))
+		return ConPseudoVar(CONP_CONST, (int)strtoll(text, nullptr, 0));
+	const int lnum = findlabel(text);
+	if (lnum >= 0 && labels[lnum].type == LABEL_DEFINE) return ConPseudoVar(CONP_CONST, labels[lnum].value);
+	return -1;
+}
+
+int ConCompiler::resolvevar()
+{
+	const char* bracket = strchr(parselabel.GetChars(), '[');
+	if (!bracket) return resolveoperand(parselabel);
+
+	FString name(parselabel.GetChars(), bracket - parselabel.GetChars());
+	FString index = bracket + 1;
+	if (*textptr == ']') textptr++;
+	FString member;
+	if (*textptr == '.')
+	{
+		textptr++;
+		while (isalnum((uint8_t)*textptr) || *textptr == '_') member += *textptr++;
+	}
+	const int indexvar = index.IsEmpty() ? GetDefID("THISACTOR") : resolveoperand(index.GetChars());
+
+	if (member.IsEmpty())
+	{
+		const int arr = ConFindArray(name.GetChars());
+		if (arr < 0 || indexvar < 0) return -1;
+		return ConPseudoVar(CONP_ARRAY, arr, indexvar);
+	}
+	if (!name.CompareNoCase("userdef"))
+	{
+		const int l = getlabeloffset(userdefslabels, member.GetChars());
+		return l < 0 ? -1 : ConPseudoVar(CONP_USERDEF, userdefslabels[l].lId, 0);
+	}
+	if (!name.CompareNoCase("player"))
+	{
+		const int l = getlabeloffset(playerlabels, member.GetChars());
+		return l < 0 || indexvar < 0 ? -1 : ConPseudoVar(CONP_PLAYER, playerlabels[l].lId, indexvar);
+	}
+	if (!name.CompareNoCase("sprite") || !name.CompareNoCase("actor"))
+	{
+		const int l = getlabeloffset(actorlabels, member.GetChars());
+		return l < 0 || indexvar < 0 ? -1 : ConPseudoVar(CONP_ACTOR, actorlabels[l].lId, indexvar);
+	}
+	return -1;
+}
+
+// One more variable operand appended to the script; false (and an error) if it is none.
+bool ConCompiler::appendvar()
+{
+	getlabel();
+	checkforkeyword();
+	const int i = resolvevar();
+	if (i < 0)
+	{
+		errorcount++;
+		ReportError(ERROR_NOTAGAMEDEF);
+		return false;
+	}
+	appendscriptvalue(i);
+	return true;
+}
+
+bool ConCompiler::appendvars(int count)
+{
+	for (int i = 0; i < count; i++) if (!appendvar()) return false;
+	return true;
+}
+
+//---------------------------------------------------------------------------
+//
+//
 //
 //---------------------------------------------------------------------------
 
@@ -1279,13 +1379,13 @@ int ConCompiler::parsecommand()
 
 		transnum(LABEL_DEFINE);
 		j = popscriptvalue();
-		if (j< 0 || j> EVENT_MAXEVENT)
+		if (j< 0 || j >= MAXGAMEEVENTS)
 		{
 			Printf(TEXTCOLOR_RED "  * ERROR!(%s, line %d) Invalid Event ID.\n", fn, line_number);
 			errorcount++;
 			return 0;
 		}
-		apScriptGameEvent[j] = parsing_event;
+		AddGameEvent(j, parsing_event);	// a second handler for the same event runs after the first, as in EDuke32
 
 		checking_ifelse = 0;
 
@@ -1397,14 +1497,14 @@ int ConCompiler::parsecommand()
 		// Check to see if it's a keyword
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -1438,14 +1538,14 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -1458,7 +1558,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -1480,7 +1580,7 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -1494,7 +1594,7 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -1514,7 +1614,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 
 		checkforkeyword();
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -1537,7 +1637,7 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -1653,6 +1753,106 @@ int ConCompiler::parsecommand()
 			checking_ifelse++;
 		return 0;
 	}
+	case concmd_gamearray:
+	{
+		// gamearray <name> <size>: a global array of values.
+		popscriptvalue();
+		getlabel();
+		checkforkeyword();
+		FString name = parselabel.GetChars();
+		transnum(LABEL_DEFINE);
+		const int size = popscriptvalue();
+		ConAddArray(name.GetChars(), size);
+		return 0;
+	}
+	case concmd_getarraysize:
+	case concmd_resizearray:
+	{
+		// getarraysize <array> <var>, resizearray <array> <var>
+		getlabel();
+		const int arr = ConFindArray(parselabel);
+		if (arr < 0)
+		{
+			errorcount++;
+			Printf(TEXTCOLOR_RED "  * ERROR!(%s, line %d) '%s' is not an array.\n", fn, line_number, parselabel.GetChars());
+			return 0;
+		}
+		appendscriptvalue(arr);
+		appendvar();
+		return 0;
+	}
+	case concmd_setarray:
+		// setarray <array>[<index>] <var>: compiled as an assignment to the element
+		appendvars(2);
+		return 0;
+	case concmd_shiftvarl:
+	case concmd_shiftvarr:
+		// shiftvar[lr] <var> <amount>
+		if (!appendvar()) return 0;
+		transnum(LABEL_DEFINE);
+		return 0;
+	case concmd_whilevarn:
+	case concmd_whilevarvarn:
+	{
+		// while<var>[var]n <var> <value or var> <block>: <var> <operand> <end> <block>
+		if (!appendvar()) return 0;
+		if (tw == concmd_whilevarn) transnum(LABEL_DEFINE);
+		else if (!appendvar()) return 0;
+		tempscrptr = scriptpos();
+		reservescriptspace(1);	// where the loop ends
+		skipcomments();
+		parsecommand();
+		setscriptvalue(tempscrptr, scriptpos());
+		return 0;
+	}
+	case concmd_redefinequote:
+	{
+		// redefinequote <number> <text to the end of the line>: replaces the quote when run
+		transnum(LABEL_DEFINE);
+		while (*textptr == ' ' || *textptr == '\t') textptr++;
+		parsebuffer.Clear();
+		while (*textptr != 0x0a && *textptr != 0x0d && *textptr != 0)
+			parsebuffer.Push(*textptr++);
+		parsebuffer.Push(0);
+		appendscriptvalue(ConAddXString(parsebuffer.Data()));
+		return 0;
+	}
+	case concmd_qsprintf:
+	{
+		// qsprintf <dest> <format> [<var>...]: <dest> <format> <count> <vars>
+		if (!appendvars(2)) return 0;
+		const int countpos = scriptpos();
+		appendscriptvalue(0);
+		int count = 0;
+		while (count < 32)
+		{
+			skipcomments();
+			if (*textptr == '}' || *textptr == 0 || keyword() >= 0) break;
+			if (!appendvar()) return 0;
+			count++;
+		}
+		setscriptvalue(countpos, count);
+		return 0;
+	}
+	case concmd_readgamevar:
+	case concmd_savegamevar:
+	case concmd_screensound:
+		appendvar();
+		return 0;
+	case concmd_rotatesprite:
+		// x y z ang tile shade pal orientation x1 y1 x2 y2
+		appendvars(12);
+		return 0;
+	case concmd_screentext:
+		// tile x y z blockangle charangle quote shade pal orientation alpha
+		// xspace yline xbetween ybetween flags x1 y1 x2 y2
+		appendvars(20);
+		return 0;
+	case concmd_gametext:
+		// tile x y quote shade pal orientation x1 y1 x2 y2
+		appendvars(11);
+		return 0;
+
 	case concmd_leftbrace:
 		num_squigilly_brackets++;
 		do
@@ -1695,6 +1895,7 @@ int ConCompiler::parsecommand()
 		FString s = FStringTable::MakeMacro(parsebuffer.Data(), i);;
 		s.StripRight();
 		vol->name = clust->name = s;
+		lastVolumeDefined = j;
 		if (j > 0) vol->flags |= VF_SHAREWARELOCK;
 		if (exclEpisodes.Size())
 		{
@@ -2034,7 +2235,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2079,7 +2280,7 @@ int ConCompiler::parsecommand()
 
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -2097,14 +2298,14 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_getsector && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getsector && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2129,14 +2330,14 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2157,7 +2358,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 
 		checkforkeyword();
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2170,14 +2371,14 @@ int ConCompiler::parsecommand()
 
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2195,7 +2396,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2208,14 +2409,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2245,7 +2446,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2292,7 +2493,7 @@ int ConCompiler::parsecommand()
 			getlabel();	
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -2309,14 +2510,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_getwall && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getwall && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2346,7 +2547,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2391,7 +2592,7 @@ int ConCompiler::parsecommand()
 			getlabel();	
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -2406,14 +2607,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 
 		checkforkeyword();
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_getplayer && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getplayer && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2468,7 +2669,7 @@ int ConCompiler::parsecommand()
 			getlabel();	
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -2486,14 +2687,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_getplayer && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getplayer && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2522,7 +2723,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2553,21 +2754,21 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_setactorvar && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_setactorvar && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
 			return 0;
 
 		}
-		if (tw == concmd_setactorvar && !(aGameVars[i].dwFlags & GAMEVAR_FLAG_PERACTOR))
+		if (tw == concmd_setactorvar && !(ConVarFlags(i) & GAMEVAR_FLAG_PERACTOR))
 		{
 			errorcount++;
 			Printf(TEXTCOLOR_RED "  * ERROR!(%s, line %d) Variable '%s' is not per-actor.\n", fn, line_number, parselabel.GetChars());
@@ -2580,7 +2781,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2588,7 +2789,7 @@ int ConCompiler::parsecommand()
 			return 0;
 		}
 
-		if (tw == concmd_getactorvar && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getactorvar && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2619,7 +2820,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2665,7 +2866,7 @@ int ConCompiler::parsecommand()
 			getlabel();	
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -2684,14 +2885,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (tw == concmd_getactor && aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (tw == concmd_getactor && ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2713,14 +2914,14 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
 			ReportError(ERROR_NOTAGAMEDEF);
 			return 0;
 		}
-		if (aGameVars[i].dwFlags & GAMEVAR_FLAG_READONLY)
+		if (ConVarFlags(i) & GAMEVAR_FLAG_READONLY)
 		{
 			errorcount++;
 			ReportError(ERROR_VARREADONLY);
@@ -2768,7 +2969,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2782,7 +2983,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2912,7 +3113,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2925,7 +3126,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2969,7 +3170,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2984,7 +3185,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -2999,7 +3200,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -3014,7 +3215,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -3029,7 +3230,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		if (i < 0)
 		{	// not a defined DEF
 			errorcount++;
@@ -3046,7 +3247,7 @@ int ConCompiler::parsecommand()
 			getlabel();	
 			checkforkeyword();
 
-			i = GetDefID(parselabel);
+			i = resolvevar();
 			if (i < 0)
 			{	// not a defined DEF
 				errorcount++;
@@ -3069,7 +3270,7 @@ int ConCompiler::parsecommand()
 		getlabel();	
 		checkforkeyword();
 
-		i = GetDefID(parselabel);
+		i = resolvevar();
 		//printf("Label '%s' ID is %d\n",label+(labelcnt<<6), i);
 		if (i < 0)
 		{	// not a defined DEF
@@ -3189,6 +3390,252 @@ void ConCompiler::setmusic()
 
 //---------------------------------------------------------------------------
 //
+// EDuke32's event names, so scripts using them compile. Those Raze fires keep
+// their numbers; the rest get one each and are never run.
+//
+//---------------------------------------------------------------------------
+
+static const char* const EDukeEventNames[] = {
+	"EVENT_INIT",
+	"EVENT_ENTERLEVEL",
+	"EVENT_RESETWEAPONS",
+	"EVENT_RESETINVENTORY",
+	"EVENT_HOLSTER",
+	"EVENT_LOOKLEFT",
+	"EVENT_LOOKRIGHT",
+	"EVENT_SOARUP",
+	"EVENT_SOARDOWN",
+	"EVENT_CROUCH",
+	"EVENT_JUMP",
+	"EVENT_RETURNTOCENTER",
+	"EVENT_LOOKUP",
+	"EVENT_LOOKDOWN",
+	"EVENT_AIMUP",
+	"EVENT_FIRE",
+	"EVENT_CHANGEWEAPON",
+	"EVENT_GETSHOTRANGE",
+	"EVENT_GETAUTOAIMANGLE",
+	"EVENT_GETLOADTILE",
+	"EVENT_CHEATGETSTEROIDS",
+	"EVENT_CHEATGETHEAT",
+	"EVENT_CHEATGETBOOT",
+	"EVENT_CHEATGETSHIELD",
+	"EVENT_CHEATGETSCUBA",
+	"EVENT_CHEATGETHOLODUKE",
+	"EVENT_CHEATGETJETPACK",
+	"EVENT_CHEATGETFIRSTAID",
+	"EVENT_QUICKKICK",
+	"EVENT_INVENTORY",
+	"EVENT_USENIGHTVISION",
+	"EVENT_USESTEROIDS",
+	"EVENT_INVENTORYLEFT",
+	"EVENT_INVENTORYRIGHT",
+	"EVENT_HOLODUKEON",
+	"EVENT_HOLODUKEOFF",
+	"EVENT_USEMEDKIT",
+	"EVENT_USEJETPACK",
+	"EVENT_TURNAROUND",
+	"EVENT_DISPLAYWEAPON",
+	"EVENT_FIREWEAPON",
+	"EVENT_SELECTWEAPON",
+	"EVENT_MOVEFORWARD",
+	"EVENT_MOVEBACKWARD",
+	"EVENT_TURNLEFT",
+	"EVENT_TURNRIGHT",
+	"EVENT_STRAFELEFT",
+	"EVENT_STRAFERIGHT",
+	"EVENT_WEAPKEY1",
+	"EVENT_WEAPKEY2",
+	"EVENT_WEAPKEY3",
+	"EVENT_WEAPKEY4",
+	"EVENT_WEAPKEY5",
+	"EVENT_WEAPKEY6",
+	"EVENT_WEAPKEY7",
+	"EVENT_WEAPKEY8",
+	"EVENT_WEAPKEY9",
+	"EVENT_WEAPKEY10",
+	"EVENT_DRAWWEAPON",
+	"EVENT_DISPLAYCROSSHAIR",
+	"EVENT_DISPLAYREST",
+	"EVENT_DISPLAYSBAR",
+	"EVENT_RESETPLAYER",
+	"EVENT_INCURDAMAGE",
+	"EVENT_AIMDOWN",
+	"EVENT_GAME",
+	"EVENT_PREVIOUSWEAPON",
+	"EVENT_NEXTWEAPON",
+	"EVENT_SWIMUP",
+	"EVENT_SWIMDOWN",
+	"EVENT_GETMENUTILE",
+	"EVENT_SPAWN",
+	"EVENT_LOGO",
+	"EVENT_EGS",
+	"EVENT_DOFIRE",
+	"EVENT_PRESSEDFIRE",
+	"EVENT_USE",
+	"EVENT_PROCESSINPUT",
+	"EVENT_FAKEDOMOVETHINGS",
+	"EVENT_DISPLAYROOMS",
+	"EVENT_KILLIT",
+	"EVENT_LOADACTOR",
+	"EVENT_DISPLAYBONUSSCREEN",
+	"EVENT_DISPLAYMENU",
+	"EVENT_DISPLAYMENUREST",
+	"EVENT_DISPLAYLOADINGSCREEN",
+	"EVENT_ANIMATESPRITES",
+	"EVENT_NEWGAME",
+	"EVENT_SOUND",
+	"EVENT_CHECKTOUCHDAMAGE",
+	"EVENT_CHECKFLOORDAMAGE",
+	"EVENT_LOADGAME",
+	"EVENT_SAVEGAME",
+	"EVENT_PREGAME",
+	"EVENT_CHANGEMENU",
+	"EVENT_DAMAGEHPLANE",
+	"EVENT_ACTIVATECHEAT",
+	"EVENT_DISPLAYINACTIVEMENU",
+	"EVENT_DISPLAYINACTIVEMENUREST",
+	"EVENT_CUTSCENE",
+	"EVENT_DISPLAYCURSOR",
+	"EVENT_DISPLAYLEVELSTATS",
+	"EVENT_DISPLAYCAMERAOSD",
+	"EVENT_DISPLAYROOMSCAMERA",
+	"EVENT_DISPLAYSTART",
+	"EVENT_WORLD",
+	"EVENT_PREWORLD",
+	"EVENT_PRELEVEL",
+	"EVENT_DISPLAYSPIT",
+	"EVENT_DISPLAYFIST",
+	"EVENT_DISPLAYKNEE",
+	"EVENT_DISPLAYKNUCKLES",
+	"EVENT_DISPLAYSCUBA",
+	"EVENT_DISPLAYTIP",
+	"EVENT_DISPLAYACCESS",
+	"EVENT_MOVESECTOR",
+	"EVENT_MOVEEFFECTORS",
+	"EVENT_DISPLAYOVERHEADMAPTEXT",
+	"EVENT_PRELOADGAME",
+	"EVENT_POSTSAVEGAME",
+	"EVENT_PRECUTSCENE",
+	"EVENT_SKIPCUTSCENE",
+	"EVENT_SCREEN",
+	"EVENT_DISPLAYROOMSEND",
+	"EVENT_DISPLAYEND",
+	"EVENT_OPENMENUSOUND",
+	"EVENT_RECOGSOUND",
+	"EVENT_UPDATESCREENAREA",
+	"EVENT_DISPLAYBORDER",
+	"EVENT_SETDEFAULTS",
+	"EVENT_MAINMENUSCREEN",
+	"EVENT_NEWGAMESCREEN",
+	"EVENT_ENDLEVELSCREEN",
+	"EVENT_EXITGAMESCREEN",
+	"EVENT_EXITPROGRAMSCREEN",
+	"EVENT_ALTFIRE",
+	"EVENT_ALTWEAPON",
+	"EVENT_DISPLAYOVERHEADMAPPLAYER",
+	"EVENT_MENUCURSORLEFT",
+	"EVENT_MENUCURSORRIGHT",
+	"EVENT_MENUCURSORSHADE",
+	"EVENT_MENUSHADESELECTED",
+	"EVENT_PLAYLEVELMUSICSLOT",
+	"EVENT_CONTINUELEVELMUSICSLOT",
+	"EVENT_DISPLAYPOINTER",
+	"EVENT_LASTWEAPON",
+	"EVENT_DAMAGESPRITE",
+	"EVENT_POSTDAMAGESPRITE",
+	"EVENT_DAMAGEWALL",
+	"EVENT_DAMAGEFLOOR",
+	"EVENT_DAMAGECEILING",
+	"EVENT_DISPLAYROOMSCAMERATILE",
+	"EVENT_RESETGOTPICS",
+	"EVENT_VALIDATESTART",
+	"EVENT_NEWGAMECUSTOM",
+	"EVENT_INITCOMPLETE",
+	"EVENT_CAPIR",
+	"EVENT_PREUPDATEANGLES",
+	"EVENT_POSTUPDATEANGLES",
+	"EVENT_GETBONUSTILE",
+	"EVENT_PREACTORDAMAGE",
+	"EVENT_PREWEAPONSHOOT",
+	"EVENT_POSTWEAPONSHOOT",
+	"EVENT_OPERATEACTIVATORS",
+};
+
+static const struct { const char* name; int value; } RazeEvents[] = {
+	{ "EVENT_INIT", EVENT_INIT },
+	{ "EVENT_ENTERLEVEL", EVENT_ENTERLEVEL },
+	{ "EVENT_RESETWEAPONS", EVENT_RESETWEAPONS },
+	{ "EVENT_RESETINVENTORY", EVENT_RESETINVENTORY },
+	{ "EVENT_HOLSTER", EVENT_HOLSTER },
+	{ "EVENT_LOOKLEFT", EVENT_LOOKLEFT },
+	{ "EVENT_LOOKRIGHT", EVENT_LOOKRIGHT },
+	{ "EVENT_SOARUP", EVENT_SOARUP },
+	{ "EVENT_SOARDOWN", EVENT_SOARDOWN },
+	{ "EVENT_CROUCH", EVENT_CROUCH },
+	{ "EVENT_JUMP", EVENT_JUMP },
+	{ "EVENT_RETURNTOCENTER", EVENT_RETURNTOCENTER },
+	{ "EVENT_LOOKUP", EVENT_LOOKUP },
+	{ "EVENT_LOOKDOWN", EVENT_LOOKDOWN },
+	{ "EVENT_AIMUP", EVENT_AIMUP },
+	{ "EVENT_AIMDOWN", EVENT_AIMDOWN },
+	{ "EVENT_FIRE", EVENT_FIRE },
+	{ "EVENT_CHANGEWEAPON", EVENT_CHANGEWEAPON },
+	{ "EVENT_GETSHOTRANGE", EVENT_GETSHOTRANGE },
+	{ "EVENT_GETAUTOAIMANGLE", EVENT_GETAUTOAIMANGLE },
+	{ "EVENT_GETLOADTILE", EVENT_GETLOADTILE },
+	{ "EVENT_CHEATGETSTEROIDS", EVENT_CHEATGETSTEROIDS },
+	{ "EVENT_CHEATGETHEAT", EVENT_CHEATGETHEAT },
+	{ "EVENT_CHEATGETBOOT", EVENT_CHEATGETBOOT },
+	{ "EVENT_CHEATGETSHIELD", EVENT_CHEATGETSHIELD },
+	{ "EVENT_CHEATGETSCUBA", EVENT_CHEATGETSCUBA },
+	{ "EVENT_CHEATGETHOLODUKE", EVENT_CHEATGETHOLODUKE },
+	{ "EVENT_CHEATGETJETPACK", EVENT_CHEATGETJETPACK },
+	{ "EVENT_CHEATGETFIRSTAID", EVENT_CHEATGETFIRSTAID },
+	{ "EVENT_QUICKKICK", EVENT_QUICKKICK },
+	{ "EVENT_INVENTORY", EVENT_INVENTORY },
+	{ "EVENT_USENIGHTVISION", EVENT_USENIGHTVISION },
+	{ "EVENT_USESTEROIDS", EVENT_USESTEROIDS },
+	{ "EVENT_INVENTORYLEFT", EVENT_INVENTORYLEFT },
+	{ "EVENT_INVENTORYRIGHT", EVENT_INVENTORYRIGHT },
+	{ "EVENT_HOLODUKEON", EVENT_HOLODUKEON },
+	{ "EVENT_HOLODUKEOFF", EVENT_HOLODUKEOFF },
+	{ "EVENT_USEMEDKIT", EVENT_USEMEDKIT },
+	{ "EVENT_USEJETPACK", EVENT_USEJETPACK },
+	{ "EVENT_TURNAROUND", EVENT_TURNAROUND },
+	{ "EVENT_SHOOT", EVENT_SHOOT },
+	{ "EVENT_GAME", EVENT_GAME },
+	{ "EVENT_LOADACTOR", EVENT_LOADACTOR },
+	{ "EVENT_DISPLAYREST", EVENT_DISPLAYREST },
+	{ "EVENT_NEWGAME", EVENT_NEWGAME },
+	{ "EVENT_DISPLAYBONUSSCREEN", EVENT_DISPLAYBONUSSCREEN },
+	{ "EVENT_ACTIVATECHEAT", EVENT_ACTIVATECHEAT },
+	{ "EVENT_DISPLAYMENU", EVENT_DISPLAYMENU },
+	{ "EVENT_DISPLAYMENUREST", EVENT_DISPLAYMENUREST },
+	{ "EVENT_DISPLAYINACTIVEMENUREST", EVENT_DISPLAYINACTIVEMENUREST },
+	{ "EVENT_GETMENUTILE", EVENT_GETMENUTILE },
+	{ "EVENT_CHANGEMENU", EVENT_CHANGEMENU },
+	{ "EVENT_SOUND", EVENT_SOUND },
+};
+
+static void AddEventLabels()
+{
+	int next = EVENT_NUMEVENTS;
+	auto add = [](const char* name, int value)
+	{
+		if (findlabel(name) >= 0) return;
+		labels.Reserve(1);
+		labels.Last().type = LABEL_DEFINE;
+		labels.Last().name = name;
+		labels.Last().value = value;
+	};
+	for (auto& e : RazeEvents) add(e.name, e.value);
+	for (auto name : EDukeEventNames)
+		if (findlabel(name) < 0 && next < MAXGAMEEVENTS) add(name, next++);
+}
+
+//---------------------------------------------------------------------------
+//
 // why was this called loadefs?
 //
 //---------------------------------------------------------------------------
@@ -3220,7 +3667,9 @@ void loadcons()
 
 	ClearGameEvents();
 	ClearGameVars();
+	ConClearExtensions();
 	AddSystemVars();
+	AddEventLabels();
 
 	auto before = I_nsTime();
 
@@ -3232,12 +3681,15 @@ void loadcons()
 		comp.compilecon("engine/engine.con");
 	}
 
+	lastVolumeDefined = -1;
 	comp.compilecon(ConFile()); //Tokenize
 
 	if (userConfig.AddCons) for (FString& m : *userConfig.AddCons.get())
 	{
 		comp.compilecon(m.GetChars());
 	}
+	if (lastVolumeDefined >= 0)
+		for (auto& vol : volumes) if (vol.index > lastVolumeDefined) vol.flags |= VF_HIDEFROMSP;
 	ScriptCode.ShrinkToFit();
 	labels.ShrinkToFit();
 	userConfig.AddCons.reset();
