@@ -6,3 +6,8 @@ build-vs2019/
 *.AppImage
 .DS_Store
 raze-crash.log
+
+# Raze RTX dev tools: downloaded binaries and Python caches
+/rtx_dev/tools/realesrgan/
+/rtx_dev/tools/*.zip
+__pycache__/

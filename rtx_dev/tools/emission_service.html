@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emission review</title>
+<style>
+:root{--ink:#15151A;--panel:#1C1C22;--raise:#24242B;--hover:#2B2B33;--line:#33333B;--paper:#FBF9F5;--muted:#9A968E;--dim:#6E6B66;--signal:#E8552B;--ok:#4FB37A;--warn:#D9A33A;--bad:#C8553D}
+*{box-sizing:border-box}html,body{height:100%}
+/* Scrollbars in the page's own colours: thin, dark track, a thumb that lights up under the pointer. */
+html{color-scheme:dark}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#3A3A44;border:2px solid transparent;background-clip:padding-box;border-radius:6px}
+::-webkit-scrollbar-thumb:hover{background:#56565F;background-clip:padding-box}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+body{margin:0;background:var(--ink);color:var(--paper);font:13px/1.45 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+/* top bar */
+.top{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:15px;margin:0;font-weight:600;letter-spacing:-.01em}
+.seg{display:inline-flex;border:1px solid var(--line)}
+.seg button{background:none;border:0;padding:6px 12px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--raise);color:var(--paper);box-shadow:inset 0 -2px 0 var(--signal)}
+.seg button:disabled{opacity:.35;cursor:default}
+.search{flex:0 1 260px;background:var(--ink);border:1px solid var(--line);padding:6px 10px}
+.search:focus{outline:none;border-color:var(--signal)}
+.chk{display:inline-flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer}
+.spacer{flex:1}
+.chip{font:500 11px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.06em;padding:6px 8px;border:1px solid var(--line);color:var(--muted)}
+.chip.live{color:var(--ok);border-color:#2f5d43}
+/* three columns */
+.main{display:grid;grid-template-columns:220px minmax(0,1fr) 520px;min-height:0}
+.groups{border-right:1px solid var(--line);overflow:auto;padding:10px 0;background:var(--panel)}
+.groups h3{font:500 11px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:14px 16px 6px}
+.g{display:flex;justify-content:space-between;padding:7px 16px;cursor:pointer;color:var(--muted);border-left:2px solid transparent}
+.g:hover{background:var(--hover);color:var(--paper)}
+.g.on{background:var(--raise);color:var(--paper);border-left-color:var(--signal)}
+.g .n{font-family:"IBM Plex Mono",monospace;color:var(--dim)}
+.list{overflow:auto;padding:14px}
+.listhead{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);padding:8px;cursor:pointer;user-select:none;position:relative}
+.card:hover{border-color:#4a4a54}
+.card.sel{border-color:var(--signal);box-shadow:0 0 0 1px var(--signal)}
+.card.focus{outline:2px solid var(--paper);outline-offset:1px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px}
+.pair img{width:100%;aspect-ratio:1;object-fit:contain;background:#000;display:block}
+.row{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.mat{font-weight:600}
+.sub{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:3px;background:var(--line);margin-top:6px}.bar i{display:block;height:100%;background:var(--signal)}
+.badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.b{font:500 10px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.05em;padding:3px 5px;background:var(--raise);color:var(--muted)}
+.b.acc{background:#1f3a2b;color:#8fe0ae}.b.full{background:#3a3020;color:#f0c875}.b.rej{background:#3a2420;color:#f09a85}.b.em{background:#3a2a20;color:#f5a27f}
+.empty{color:var(--dim);padding:40px;text-align:center}
+.batch{position:sticky;bottom:0;margin:12px -14px -14px;padding:10px 14px;background:var(--raise);border-top:1px solid var(--line);display:none;align-items:center;gap:8px}
+.batch.on{display:flex}
+/* detail */
+.detail{border-left:1px solid var(--line);overflow:auto;background:var(--panel);display:flex;flex-direction:column}
+.dh{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.dh .t{display:flex;align-items:baseline;gap:10px}.dh .t b{font-size:17px}
+.view{position:relative;background:#000;margin:12px 16px 0;cursor:crosshair}
+.view img{width:100%;display:block;image-rendering:auto}
+.view .hint{position:absolute;left:8px;bottom:8px;font:500 11px/1.3 "IBM Plex Mono",monospace;color:#ddd;background:rgba(0,0,0,.6);padding:4px 6px;pointer-events:none}
+.viewtabs{display:flex;justify-content:space-between;align-items:center;margin:8px 16px 0}
+.sec{padding:12px 16px;border-bottom:1px solid var(--line)}
+.sec h4{font:500 11px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 10px;display:flex;justify-content:space-between}
+.ctl{display:grid;grid-template-columns:130px 1fr 74px;align-items:center;gap:10px;margin:6px 0}
+.ctl label{color:var(--muted)}
+.ctl input[type=range]{width:100%;accent-color:var(--signal)}
+.num{width:74px;background:var(--ink);border:1px solid var(--line);padding:4px 6px;text-align:right;font-family:"IBM Plex Mono",monospace}
+.num:focus{outline:none;border-color:var(--signal)}
+.help{color:var(--dim);font-size:12px;margin:4px 0 0}
+.swatch{display:inline-block;width:14px;height:14px;vertical-align:-2px;border:1px solid var(--line);margin-right:6px}
+.patches{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.actions{position:sticky;bottom:0;margin-top:auto;padding:12px 16px;background:var(--raise);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.btn{background:var(--ink);border:1px solid var(--line);padding:8px 10px;cursor:pointer;text-align:center}
+.btn:hover{border-color:#5a5a66}
+.btn kbd{font:500 10px/1 "IBM Plex Mono",monospace;color:var(--dim);margin-left:6px}
+.btn.primary{background:var(--signal);border-color:var(--signal);color:var(--ink);font-weight:600}
+.btn.primary kbd{color:#4a1a0c}
+.btn.small{padding:4px 8px;font-size:12px}
+.msg{grid-column:1/-1;color:var(--muted);font-size:12px;min-height:16px}
+textarea{width:100%;background:var(--ink);border:1px solid var(--line);color:var(--paper);padding:6px;resize:vertical;min-height:34px;font:inherit}
+.keys{color:var(--dim);font-size:12px;padding:10px 16px}
+.keys kbd{font:500 11px/1 "IBM Plex Mono",monospace;border:1px solid var(--line);padding:2px 4px;margin-right:4px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Emission review</h1>
+  <div class="seg" id="srcs"><button data-src="hrp" class="on">High Resolution Pack <span class="mono" id="n-hrp"></span></button><button data-src="classic">Classic art <span class="mono" id="n-classic"></span></button></div>
+  <input class="search" id="q" placeholder="Search: 4300, 0961, a note…">
+  <label class="chk"><input type="checkbox" id="usedOnly"> Only in levels played</label>
+  <label class="chk"><input type="checkbox" id="emitOnly"> Only already emitting</label>
+  <span class="spacer"></span>
+  <span class="chip" id="game">game: …</span>
+</header>
+<div class="main">
+  <nav class="groups" id="groups"></nav>
+  <section class="list" id="list"></section>
+  <aside class="detail" id="detail"><div class="empty">Pick a texture on the left.</div></aside>
+</div>
+<script>
+const GROUPS=[
+  ["In the game",[["emits","Emits now"],["dark","Not emitting"]]],
+  ["Needs review",[["high","High confidence"],["medium","Medium confidence"],["low","Low confidence"]]],
+  ["Decided",[["accepted","Accepted"],["full","Whole surface"],["rejected","Rejected"]]],
+  ["Not proposed",[["skipped","Skipped by the scan"]]],
+];
+const S={src:"hrp",group:"emits",items:[],sel:new Set(),focus:null,item:null,draft:null,timer:null};
+const $=s=>document.querySelector(s);
+const api=(p,o)=>fetch(p,o).then(r=>r.json());
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+async function load(keepFocus){
+  S.items=await api("/api/list?src="+S.src);
+  drawGroups();drawList();
+  if(keepFocus&&S.focus){const it=S.items.find(i=>i.key===S.focus);if(it) openItem(it,true)}
+}
+function visible(){
+  const q=$("#q").value.trim().toLowerCase(),used=$("#usedOnly").checked,em=$("#emitOnly").checked;
+  return S.items.filter(i=>(!used||i.used.length)&&(!em||i.emits_now)&&(!q||(i.material+" "+i.label+" "+i.note).toLowerCase().includes(q)));
+}
+function drawGroups(){
+  const v=visible(),count=g=>v.filter(i=>inGroup(i,g)).length;
+  $("#groups").innerHTML=GROUPS.map(([h,gs])=>`<h3>${h}</h3>`+gs.map(([g,l])=>`<div class="g ${S.group===g?"on":""}" data-g="${g}"><span>${l}</span><span class="n">${count(g)}</span></div>`).join("")).join("");
+  document.querySelectorAll(".g").forEach(e=>e.onclick=()=>{S.group=e.dataset.g;S.sel.clear();drawGroups();drawList()});
+}
+function inGroup(i,g){return g==="emits"?i.emits_now:g==="dark"?!i.emits_now:i.group===g}
+function badge(i){
+  const b=[];
+  if(i.status==="accepted")b.push('<span class="b acc">accepted</span>');
+  if(i.status==="full")b.push('<span class="b full">whole surface</span>');
+  if(i.status==="rejected")b.push('<span class="b rej">rejected</span>');
+  if(i.emits_now)b.push(`<span class="b em">emits: ${esc(i.emits_how)}</span>`);
+  i.used.forEach(m=>b.push(`<span class="b">${esc(m)}</span>`));
+  b.push(`<span class="b">${i.method==="glow"?"glow map":i.method}</span>`);
+  return b.join("");
+}
+function drawList(){
+  const v=visible().filter(i=>inGroup(i,S.group)).sort((a,b)=>(b.used.length-a.used.length)||(b.emits_now-a.emits_now)||(b.confidence-a.confidence));
+  S.view=v;
+  const title=GROUPS.flatMap(g=>g[1]).find(g=>g[0]===S.group)[1];
+  $("#list").innerHTML=`<div class="listhead"><b style="color:var(--paper)">${title}</b><span>${v.length} textures · click to review, Ctrl/Shift-click or Ctrl+A to pick several</span><span class="spacer"></span>${v.length?'<button class="btn small" id="selall">Select all</button>':""}</div>`+
+   (v.length?`<div class="grid">${v.map(i=>`<div class="card ${S.sel.has(i.key)?"sel":""} ${S.focus===i.key?"focus":""}" data-k="${i.key}">
+     <div class="pair"><img loading="lazy" src="/img/${S.src}/${i.tile}_d.jpg?v=${i.status}"><img loading="lazy" src="/img/${S.src}/${i.tile}_e.jpg?v=${i.status}${i.method}"></div>
+     <div class="row"><span class="mat mono">${i.material}</span><span class="sub">${(i.coverage*100).toFixed(1)}% · ${i.patches} patch${i.patches==1?"":"es"}</span></div>
+     <div class="sub">${esc(i.skip||i.label)}</div>
+     <div class="bar"><i style="width:${Math.round(i.confidence*100)}%"></i></div>
+     <div class="badges">${badge(i)}</div></div>`).join("")}</div>`:`<div class="empty">Nothing here.</div>`)+
+   `<div class="batch ${S.sel.size>1?"on":""}" id="batch"><b>${S.sel.size} selected</b><span class="spacer"></span>
+     <button class="btn small primary" data-st="accepted">Accept all</button><button class="btn small" data-st="full">Whole surface</button>
+     <button class="btn small" data-st="rejected">Reject all</button><button class="btn small" data-st="pending">Reset</button></div>`;
+  document.querySelectorAll(".card").forEach(c=>c.onclick=ev=>{
+    const k=c.dataset.k,it=v.find(i=>i.key===k);
+    if(ev.ctrlKey||ev.metaKey){S.sel.has(k)?S.sel.delete(k):S.sel.add(k)}
+    else if(ev.shiftKey&&S.focus){const a=v.findIndex(i=>i.key===S.focus),b=v.findIndex(i=>i.key===k);for(let x=Math.min(a,b);x<=Math.max(a,b);x++)S.sel.add(v[x].key)}
+    else{S.sel=new Set([k])}
+    if(S.sel.size>1){S.focus=k;markCards();drawBatch()}else openItem(it);
+  });
+  document.querySelectorAll("#batch [data-st]").forEach(b=>b.onclick=()=>decide([...S.sel],{status:b.dataset.st},true));
+  $("#selall")&&($("#selall").onclick=selectAll);
+}
+function markCards(){
+  document.querySelectorAll(".card").forEach(c=>{c.classList.toggle("focus",c.dataset.k===S.focus);c.classList.toggle("sel",S.sel.has(c.dataset.k))});
+  const b=$("#batch");if(b){b.classList.toggle("on",S.sel.size>1);b.querySelector("b").textContent=S.sel.size+" selected"}
+}
+function selectAll(){S.sel=new Set(S.view.map(i=>i.key));markCards();if(S.sel.size>1)drawBatch()}
+// Several textures at once: every field left empty keeps each texture's own value.
+function drawBatch(){
+  const items=S.view.filter(i=>S.sel.has(i.key)),n=items.length;
+  const count=f=>items.filter(f).length;
+  S.batch=S.batch||{};
+  $("#detail").innerHTML=`
+  <div class="dh"><div class="t"><b>${n} textures</b><span class="sub">batch edit</span></div>
+   <div class="sub">${count(i=>i.emits_now)} emit now · ${count(i=>i.method==="glow")} glow map · ${count(i=>i.method==="detect")} detected · ${count(i=>i.status!=="pending")} decided</div></div>
+  <div class="sec"><div class="grid" style="grid-template-columns:repeat(6,1fr);gap:4px">${items.slice(0,36).map(i=>`<img title="${i.material}" style="width:100%;aspect-ratio:1;object-fit:contain;background:#000" src="/img/${S.src}/${i.tile}_e.jpg?v=${i.status}${i.method}">`).join("")}</div>
+   ${n>36?`<div class="help">and ${n-36} more</div>`:""}</div>
+  <div class="sec"><h4>Where the light comes from</h4><div class="seg" id="bmeth"><button data-m="" class="on">Each its own</button><button data-m="glow">Glow map</button><button data-m="detect">Detect</button><button data-m="full">Whole surface</button><button data-m="none">Nothing</button></div>
+   <div class="help">Glow map falls back to Detect for textures that have none.</div></div>
+  <div class="sec"><h4>Detection (detected textures)</h4>
+   ${["threshold:Above the texture by","colour:Colour sensitivity","min_patch:Smallest patch","grow:Grow / shrink"].map(x=>{const [k,l]=x.split(":");return `<div class="ctl"><label>${l}</label><span class="sub">empty = each its own</span><input class="num" data-p="${k}" placeholder="—"></div>`}).join("")}</div>
+  <div class="sec"><h4>Strength</h4>
+   <div class="ctl"><label>Light it throws</label><div class="seg" id="imode"><button data-x="set" class="on">set to</button><button data-x="mul">multiply by</button></div><input class="num" id="bint" placeholder="—"></div>
+   <div class="ctl"><label>How bright it looks</label><div class="seg" id="gmode"><button data-x="set" class="on">set to</button><button data-x="mul">multiply by</button></div><input class="num" id="bglow" placeholder="—"></div>
+   <div class="help">Multiply keeps each texture's balance: ×2 doubles them all.</div></div>
+  <div class="keys">Settings apply with the button you press. <b>Apply settings</b> keeps each texture's decision (accepted ones are rewritten).</div>
+  <div class="actions"><button class="btn primary" data-st="accepted">Accept ${n}</button><button class="btn" data-st="full">Whole surface</button>
+   <button class="btn" data-st="rejected">Reject ${n}</button><button class="btn" data-st="pending">Reset ${n}</button>
+   <button class="btn" data-st="" style="grid-column:1/-1">Apply settings, keep decisions</button><div class="msg" id="msg"></div></div>`;
+  const seg=(id,cb)=>document.querySelectorAll(id+" button").forEach(b=>b.onclick=()=>{document.querySelectorAll(id+" button").forEach(x=>x.classList.toggle("on",x===b));cb(b)});
+  let meth="",imode="set",gmode="set";
+  seg("#bmeth",b=>meth=b.dataset.m);seg("#imode",b=>imode=b.dataset.x);seg("#gmode",b=>gmode=b.dataset.x);
+  document.querySelectorAll(".actions [data-st]").forEach(b=>b.onclick=()=>{
+    const o={};if(b.dataset.st)o.status=b.dataset.st;
+    if(meth)o.method=meth;
+    const patch={};document.querySelectorAll("[data-p]").forEach(x=>{if(x.value.trim()!=="")patch[x.dataset.p]=Number(x.value)});
+    if(Object.keys(patch).length)o.params_patch=patch;
+    const iv=$("#bint").value.trim(),gv=$("#bglow").value.trim();
+    if(iv!=="")o[imode==="set"?"intensity":"intensity_mul"]=Number(iv);
+    if(gv!=="")o[gmode==="set"?"glow":"glow_mul"]=Number(gv);
+    decide([...S.sel],o,true);
+  });
+}
+async function openItem(it,quiet){
+  S.focus=it.key;
+  if(!quiet){document.querySelectorAll(".card").forEach(c=>{c.classList.toggle("focus",c.dataset.k===it.key);c.classList.toggle("sel",S.sel.has(c.dataset.k))});
+    $("#batch")&&$("#batch").classList.toggle("on",S.sel.size>1);}
+  const e=await api(`/api/item?src=${S.src}&tile=${it.tile}`);
+  S.item=e;S.draft={method:e.method,params:structuredClone(e.params),intensity:e.intensity,glow:e.glow,note:e.note,view:S.draft?.view||"o"};
+  drawDetail();
+}
+function logSlider(id,label,val,help,unset){
+  const v=val==null?null:Number(val),pos=v==null||v<=0?0:Math.log10(v);
+  return `<div class="ctl"><label>${label}</label><input type="range" id="${id}_r" min="-4" max="4.5" step="0.01" value="${pos}">
+    <input class="num" id="${id}" value="${v==null?"":v}" placeholder="${unset}"></div><div class="help">${help}</div>`;
+}
+function lin(id,label,val,min,max,step,help){
+  return `<div class="ctl"><label>${label}</label><input type="range" id="${id}_r" min="${min}" max="${max}" step="${step}" value="${val}">
+    <input class="num" id="${id}" value="${val}"></div>${help?`<div class="help">${help}</div>`:""}`;
+}
+function imgUrl(kind,size){
+  const d=S.draft,e=S.item;
+  return `/img/${e.src}/${e.tile}_${kind}.png?size=${size}&method=${d.method}&params=${encodeURIComponent(JSON.stringify(d.params))}&t=${Date.now()}`;
+}
+function drawDetail(){
+  const e=S.item,d=S.draft,p=d.params,sc=e.scan;
+  const methods=[["glow","Glow map",e.has_glow],["detect","Detect",true],["full","Whole surface",true],["none","Nothing",true]];
+  const mat=e.materials,now=mat.emissive!=null?`emits now: ${mat.emissive}${mat.full?" (whole surface)":""}${mat.glow!=null?`, glow ${mat.glow}`:""}`:"no emission in materials.txt";
+  $("#detail").innerHTML=`
+  <div class="dh"><div class="t"><b class="mono">${e.material}</b><span class="sub">${esc(e.label)}</span></div>
+    <div class="sub">${e.src==="hrp"?"High Resolution Pack":"Classic art"} · ${e.used.length?"in "+e.used.join(", "):"not in the levels played"} · ${now}${e.live?" · <span style='color:var(--ok)'>emission texture live</span>":""}</div></div>
+  <div class="viewtabs"><div class="seg" id="vt"><button data-v="o">Overlay</button><button data-v="e">Emission</button><button data-v="d">Texture</button></div>
+    <span class="sub">${d.method==="detect"||d.method==="glow"?"click a patch to drop it, Ctrl-click to keep only it":"" }</span></div>
+  <div class="view" id="view"><img id="big" src="${imgUrl(d.view,512)}"><div class="hint" id="hint"></div></div>
+  <div class="sec"><h4>In the review game (left monitor)</h4>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
+      <button class="btn small" id="gprev">◀ Previous place <kbd>P</kbd></button><button class="btn small" id="gnext">Next place ▶ <kbd>N</kbd></button>
+      <label class="chk"><input type="checkbox" id="gfollow" ${S.game.follow?"checked":""}> go there when I pick a texture</label></div>
+    <div class="help" id="gwhere">…</div>
+    <div class="help">Every change below shows in the game at once. Nothing is saved until you decide.</div></div>
+  <div class="sec"><h4>Where the light comes from</h4><div class="seg" id="meth">${methods.map(([m,l,ok])=>`<button data-m="${m}" ${ok?"":"disabled"} class="${d.method===m?"on":""}">${l}</button>`).join("")}</div>
+    <div class="help">${d.method==="glow"?"The pack's own glow map: the artist's answer.":d.method==="detect"?"Bright or strongly coloured patches standing out from the texture.":d.method==="full"?"Every pixel emits its own colour.":"This texture gives off no light."}</div></div>
+  ${d.method==="detect"?`<div class="sec"><h4>Detection <button class="btn small" id="resetp">Defaults</button></h4>
+    ${lin("threshold","Above the texture by",p.threshold,0.02,0.9,0.01,"How much brighter than the texture's middle tone a pixel must be. Lower: more lights.")}
+    ${lin("colour","Colour sensitivity",p.colour,0.1,1,0.01,"How strongly coloured a pixel must be to count even when not very bright. 1 = off.")}
+    ${lin("min_patch","Smallest patch",p.min_patch,1,200,1,"Patches with fewer pixels are dropped (specks).")}
+    ${lin("grow","Grow / shrink",p.grow,-4,6,1,"Widens or narrows every patch by pixels.")}
+    <div class="ctl"><label>Keep one colour</label><span>${p.hue==null?'<span class="sub">click the texture with Alt held to pick</span>':`<span class="swatch" style="background:hsl(${p.hue},90%,55%)"></span>hue ${Math.round(p.hue)}° ± ${p.hue_width}°`}</span>
+      ${p.hue==null?"":'<button class="btn small" id="clearhue">Clear</button>'}</div>
+    ${p.hue==null?"":lin("hue_width","Colour range",p.hue_width,5,90,1,"")}
+  </div>`:""}
+  ${(d.method==="detect"||d.method==="glow")&&(p.removed.length||p.kept_only.length)?`<div class="sec"><h4>Patches</h4>
+    ${p.kept_only.length?`<div>Keeping only ${p.kept_only.map(x=>"#"+x).join(", ")}</div>`:""}
+    ${p.removed.length?`<div>Dropped: <span class="patches">${p.removed.map(x=>`<button class="btn small" data-restore="${x}">#${x} ↺</button>`).join("")}</span></div>`:""}
+    <button class="btn small" id="clearpatches" style="margin-top:6px">Restore all</button></div>`:""}
+  <div class="sec"><h4>Strength</h4>
+    ${logSlider("intensity","Light it throws",d.intensity,"How much light reaches the room (materials.txt emissive). Empty = 1.","1")}
+    ${logSlider("glow","How bright it looks",d.glow,"Brightness of the surface itself to the camera (glow). Empty = the same as the light.","same as light")}
+  </div>
+  <div class="sec"><h4>Note</h4><textarea id="note" placeholder="Why, for later…">${esc(d.note)}</textarea></div>
+  <div class="keys"><kbd>A</kbd>accept <kbd>W</kbd>whole surface <kbd>R</kbd>reject <kbd>U</kbd>reset <kbd>J</kbd>/<kbd>K</kbd>next / previous texture <kbd>N</kbd>/<kbd>P</kbd>next / previous place <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>overlay / emission / texture</div>
+  <div class="actions"><button class="btn primary" data-st="accepted">Accept<kbd>A</kbd></button><button class="btn" data-st="full">Whole surface<kbd>W</kbd></button>
+    <button class="btn" data-st="rejected">Reject<kbd>R</kbd></button><button class="btn" data-st="pending">Reset<kbd>U</kbd></button><div class="msg" id="msg">${e.status==="pending"?"Not decided yet.":"Decided: "+e.status+"."}</div></div>`;
+  document.querySelectorAll("#vt button").forEach(b=>{b.classList.toggle("on",b.dataset.v===d.view);b.onclick=()=>{d.view=b.dataset.v;drawDetail()}});
+  $("#gprev").onclick=()=>gameGo(-1);$("#gnext").onclick=()=>gameGo(1);
+  $("#gfollow").onchange=ev=>S.game.follow=ev.target.checked;
+  if(S.game.shownKey!==e.key){S.game.shownKey=e.key;if(S.game.follow)gameGo(0);else $("#gwhere").textContent="press Next place to go there"}
+  else{if(S.game.where)$("#gwhere").textContent=S.game.where;gameApply(false)}
+  document.querySelectorAll("#meth button").forEach(b=>b.onclick=()=>{d.method=b.dataset.m;drawDetail()});
+  ["threshold","colour","min_patch","grow","hue_width"].forEach(k=>{const r=$("#"+k+"_r"),n=$("#"+k);if(!r)return;
+    const set=v=>{p[k]=Number(v);r.value=v;n.value=v;refresh()};r.oninput=()=>set(r.value);n.onchange=()=>set(n.value)});
+  ["intensity","glow"].forEach(k=>{const r=$("#"+k+"_r"),n=$("#"+k);
+    r.oninput=()=>{const v=+Math.pow(10,Number(r.value)).toPrecision(3);d[k]=v;n.value=v;gameAuto()};
+    n.onchange=()=>{const v=n.value.trim()===""?null:Number(n.value);d[k]=v;if(v>0)r.value=Math.log10(v);gameAuto()}});
+  $("#note").oninput=ev=>d.note=ev.target.value;
+  $("#resetp")&&($("#resetp").onclick=()=>{d.params={...d.params,threshold:.3,colour:.45,min_patch:4,grow:0,hue:null,hue_width:30};drawDetail()});
+  $("#clearhue")&&($("#clearhue").onclick=()=>{p.hue=null;drawDetail()});
+  $("#clearpatches")&&($("#clearpatches").onclick=()=>{p.removed=[];p.kept_only=[];drawDetail()});
+  document.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>{p.removed=p.removed.filter(x=>x!=b.dataset.restore);drawDetail()});
+  document.querySelectorAll(".actions [data-st]").forEach(b=>b.onclick=()=>decide(S.sel.size>1&&S.sel.has(e.key)?[...S.sel]:[e.key],{status:b.dataset.st,withDraft:true}));
+  const view=$("#view"),big=$("#big");
+  view.onmousemove=ev=>{const r=big.getBoundingClientRect();$("#hint").textContent=ev.altKey?"Alt-click: keep this colour":"";};
+  view.onclick=async ev=>{
+    if(d.method!=="detect"&&d.method!=="glow")return;
+    const r=big.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*big.naturalWidth,y=(ev.clientY-r.top)/r.height*big.naturalHeight;
+    if(ev.altKey&&d.method==="detect"){const c=await api(`/api/pick?src=${e.src}&tile=${e.tile}&x=${x}&y=${y}&size=512`);p.hue=c.hue;drawDetail();return}
+    const pr=await api(`/api/patch?src=${e.src}&tile=${e.tile}&x=${x}&y=${y}&size=512&method=${d.method}&params=${encodeURIComponent(JSON.stringify(p))}`);
+    if(!pr.patch){$("#hint").textContent="no patch there";return}
+    if(ev.ctrlKey){p.kept_only=p.kept_only.includes(pr.patch)?p.kept_only.filter(x=>x!==pr.patch):[...p.kept_only,pr.patch]}
+    else{p.removed=p.removed.includes(pr.patch)?p.removed.filter(x=>x!==pr.patch):[...p.removed,pr.patch]}
+    drawDetail();
+  };
+}
+function refresh(){clearTimeout(S.timer);S.timer=setTimeout(()=>{$("#big").src=imgUrl(S.draft.view,512)},180);gameAuto()}
+// The review game on the left monitor: goes to the texture, shows every change at once.
+S.game={follow:true,timer:null,n:0};
+async function gameGo(step){
+  const e=S.item;$("#gwhere")&&($("#gwhere").textContent=step?"moving…":"finding a place…");
+  const r=await api("/api/goto",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({material:e.material,step})});
+  if(S.item!==e)return;
+  S.game.where=r.ok?`${r.level} · ${r.where} · place ${r.index+1} of ${r.count}`:"";
+  $("#gwhere").textContent=r.ok?`${r.level} · ${r.where} · place ${r.index+1} of ${r.count}${r.levels.length>1?" · also in "+r.levels.filter(l=>l!==r.level).join(", "):""}`:(r.message||"no place");
+  gameApply(true);
+}
+function gameApply(now){clearTimeout(S.game.timer);S.game.timer=setTimeout(async()=>{
+  const e=S.item,d=S.draft,n=++S.game.n;
+  await api("/api/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({src:e.src,tile:e.tile,method:d.method,params:d.params,intensity:d.intensity,glow:d.glow})});
+},now?0:250)}
+function gameAuto(){gameApply(false)}
+async function decide(keys,o,batch){
+  const body=batch?{keys,...o}:{keys,status:o.status};
+  if(batch){$("#msg").textContent="Saving "+keys.length+"…";
+    const r=await api("/api/decide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    await load(false);S.sel=new Set(keys.filter(k=>S.view.some(i=>i.key===k)));markCards();
+    if(S.sel.size>1)drawBatch();else $("#detail").innerHTML='<div class="empty">Done.</div>';
+    $("#msg")&&($("#msg").textContent=r.ok?`${keys.length} textures saved${o.status?": "+o.status:""}. ${r.game}`:"Failed: "+r.error);return}
+  if(o.withDraft&&keys.length===1){const d=S.draft;Object.assign(body,{method:d.method,params:d.params,intensity:d.intensity,glow:d.glow,note:d.note})}
+  $("#msg")&&($("#msg").textContent="Saving…");
+  const r=await api("/api/decide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const msg=r.ok?`${keys.length>1?keys.length+" textures":"Saved"}: ${o.status}. ${r.game}`:"Failed: "+r.error;
+  const next=o.status!=="pending"&&keys.length===1?S.view[S.view.findIndex(i=>i.key===keys[0])+1]:null;
+  S.sel=new Set(next?[next.key]:[]);
+  await load(false);
+  if(next)await openItem(next);else if(S.focus){const it=S.items.find(i=>i.key===S.focus);if(it)await openItem(it)}
+  $("#msg")&&($("#msg").textContent=msg);
+}
+document.addEventListener("keydown",ev=>{
+  if(ev.target.matches("input,textarea"))return;
+  const k=ev.key.toLowerCase(),e=S.item;
+  if(k==="a"&&(ev.ctrlKey||ev.metaKey)){selectAll();ev.preventDefault();return}
+  if(S.sel.size>1&&!ev.ctrlKey){const st={a:"accepted",w:"full",r:"rejected",u:"pending"}[k];if(st){decide([...S.sel],{status:st},true);ev.preventDefault()}return}
+  if((k==="j"||k==="k")&&S.view?.length){const i=S.view.findIndex(x=>x.key===S.focus),n=S.view[Math.max(0,Math.min(S.view.length-1,i+(k==="j"?1:-1)))];S.sel=new Set([n.key]);openItem(n);
+    document.querySelector(`.card[data-k="${n.key}"]`)?.scrollIntoView({block:"nearest"});ev.preventDefault()}
+  if(!e)return;
+  const st={a:"accepted",w:"full",r:"rejected",u:"pending"}[k];
+  if(st){decide(S.sel.size>1&&S.sel.has(e.key)?[...S.sel]:[e.key],{status:st,withDraft:true});ev.preventDefault()}
+  if(k==="n"||k==="p"){gameGo(k==="n"?1:-1);ev.preventDefault();return}
+  if("123".includes(k)&&k){S.draft.view=["o","e","d"]["123".indexOf(k)];drawDetail()}
+});
+document.querySelectorAll("#srcs button").forEach(b=>b.onclick=()=>{S.src=b.dataset.src;document.querySelectorAll("#srcs button").forEach(x=>x.classList.toggle("on",x===b));S.sel.clear();S.focus=null;$("#detail").innerHTML='<div class="empty">Pick a texture on the left.</div>';load()});
+["#q","#usedOnly","#emitOnly"].forEach(s=>$(s).addEventListener("input",()=>{drawGroups();drawList()}));
+async function counts(){for(const s of ["hrp","classic"]){const l=await api("/api/list?src="+s);$("#n-"+s).textContent=l.length}}
+async function game(){const g=await api("/api/status");$("#game").textContent=g.game?"game running":"game not running";$("#game").classList.toggle("live",g.game)}
+// #hrp:4300 in the address opens that texture
+async function start(){
+  const h=location.hash.slice(1).split(":");
+  if(h.length===2){S.src=h[0];document.querySelectorAll("#srcs button").forEach(x=>x.classList.toggle("on",x.dataset.src===S.src))}
+  await load();
+  if(h.length===2){const it=S.items.find(i=>i.key===h.join(":"));if(it){S.group=it.group;S.sel=new Set([it.key]);drawGroups();drawList();openItem(it)}}
+}
+start();counts();game();setInterval(game,5000);
+</script>
+</body>
+</html>

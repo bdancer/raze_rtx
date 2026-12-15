@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raze RTX · B&amp;B Lab</title>
+  <meta name="description" content="Raze RTX: Duke Nukem 3D path traced. Ray-traced light, DLSS Ray Reconstruction, and the HD pack's textures turned into real geometry. A B&amp;B Lab project.">
+  <meta name="theme-color" content="#15151A">
+  <meta property="og:title" content="Raze RTX: Duke Nukem 3D, path traced">
+  <meta property="og:description" content="A night storm in E4L1: lightning that lights the canyon, gate lamps, fire, rain and displaced rock. Every frame path traced and denoised by DLSS Ray Reconstruction.">
+  <meta property="og:image" content="https://dn.bnblab.io/assets/poster.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <!-- B&B Lab mark, geometry from brand/components/BBMark.tsx. Do not edit paths. -->
+    <symbol id="mark" viewBox="-104 -104 208 208">
+      <path fill-rule="evenodd" fill="currentColor" d="M-54,-100 L-54,-22.686 L-23.314,8 L16.686,8 L38,29.314 L38,100 L-72,100 A28,28 0 0 1 -100,72 L-100,-72 A28,28 0 0 1 -72,-100 Z M-11,33 H11 A6,6 0 0 1 17,39 V61 A6,6 0 0 1 11,67 H-11 A6,6 0 0 1 -17,61 V39 A6,6 0 0 1 -11,33 Z"/>
+      <g transform="rotate(180)"><path fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter" d="M-46,-100 L-46,-26 L-20,0 L20,0 L46,26 L46,100 L-72,100 A28,28 0 0 1 -100,72 L-100,-72 A28,28 0 0 1 -72,-100 Z"/><rect x="-17" y="33" width="34" height="34" rx="6" fill="currentColor"/></g>
+    </symbol>
+  </svg>
+
+  <header class="bar">
+    <nav aria-label="Main" class="wrap bar-row">
+      <a class="brand" href="#top"><img src="/assets/raze-rtx.svg" width="82" height="18" alt="Raze RTX"></a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#launcher">Launcher</a>
+        <a href="#approach">Approach</a>
+        <a href="/editor/">Editor guide</a>
+        <a href="#similar">Related projects</a>
+        <a href="https://github.com/bdancer/raze_rtx/tree/raze_rtx">GitHub</a>
+      </div>
+      <a class="logo" href="https://bnblab.io" aria-label="B&amp;B Lab">
+        <svg class="logo-mark" width="24" height="24" aria-hidden="true"><use href="#mark"/></svg>
+        <span class="bb-wordmark"><b>B&amp;B</b> Lab</span>
+      </a>
+    </nav>
+    <!-- Every part of the page one click away; the part being read is lit
+         (the script at the foot). Scrolls sideways on a phone. -->
+    <nav aria-label="Sections" class="toc">
+      <div class="wrap toc-row">
+        <a href="#displacement">Displacement</a>
+        <a href="#rain">Rain</a>
+        <a href="#lightning">Lightning</a>
+        <a href="#fire">Fire</a>
+        <a href="#reflections">Reflections</a>
+        <a href="#first-level">First level</a>
+        <a href="#renderer">Also in the renderer</a>
+        <a href="#launcher">Launcher</a>
+        <a href="#approach">Approach</a>
+        <a href="#similar">Related projects</a>
+      </div>
+    </nav>
+  </header>
+
+  <section class="hero" id="top">
+    <video class="hero-video" autoplay muted loop playsinline preload="auto" poster="/assets/poster.jpg"
+           aria-label="A night walk through Duke Nukem 3D's E4L1, path traced: a canyon lit only by lightning, the blue lights of the IMF gate, a room lit by two fires, and puddles with rain rings.">
+      <source src="/assets/showcase.mp4" type="video/mp4">
+    </video>
+    <div class="hero-card">
+      <p class="label">Duke Nukem 3D · path traced</p>
+      <h1>Raze RTX</h1>
+      <p class="lede">A path tracer built into a fork of the Raze source port. Light bounces, shadows fall and puddles reflect the way they would in a film renderer, at game frame rates.</p>
+      <p class="get"><a class="button" href="https://dn.bnblab.io/raze-rtx-0.1.0-win64.zip">Download for Windows</a><a class="button line" href="https://github.com/bdancer/raze_rtx/tree/raze_rtx">GitHub</a></p>
+      <p class="get-note">Version 0.1.0, 78 MB zip. You need your own copy of Duke Nukem 3D.</p>
+      <p class="tags"><span class="tag">In development</span><span class="tag">Windows · NVIDIA RTX</span><a class="tag link" href="https://hrp.duke4.net/">With the High Resolution Pack &#8599;</a></p>
+    </div>
+  </section>
+
+  <section class="intro wrap">
+    <p class="label">What you&rsquo;re watching</p>
+    <p class="big">E4L1 at night in a storm, captured from the game along a scripted camera path with the level&rsquo;s own lighting settings. Every frame is path traced and denoised by DLSS Ray Reconstruction. Nothing is baked: the light comes from the lightning, the gate lamps and the fires.</p>
+  </section>
+
+  <main class="wrap features" id="features">
+    <article class="feature" id="displacement">
+      <figure class="shot"><img loading="lazy" src="/assets/rock.webp" width="1600" height="900" alt="A canyon wall of carved sandstone with deep folds and the west door, lit by a lightning strike, the stony ground running into the foot of the wall."></figure>
+      <div class="feature-text">
+        <p class="label">01 · Displacement</p>
+        <h2>The HD textures become real rock.</h2>
+        <p>The height in each high-resolution texture is carved into the surface as actual geometry. Rays hit the folds, the folds cast shadows, and the shading follows the relief. The geometry is cut once and kept on the GPU, so it adds little to each frame.</p>
+      </div>
+    </article>
+    <article class="feature" id="rain">
+      <figure class="shot"><img loading="lazy" src="/assets/puddles.webp" width="1600" height="900" alt="Wet cobbled ground lit by a strike, puddles in the low spots and rain rings spreading across them."></figure>
+      <div class="feature-text">
+        <p class="label">02 · Rain</p>
+        <h2>Puddles where the ground is low.</h2>
+        <p>Water collects in the low parts of each texture. Rain rings spread across the puddles and bend the reflections. The ground is a MaterialX Standard Surface with a wet clear coat, so it shines at grazing angles the way wet stone does.</p>
+      </div>
+    </article>
+    <article class="feature" id="lightning">
+      <figure class="shot"><img loading="lazy" src="/assets/storm.webp" width="1600" height="900" alt="A lightning bolt strikes the wet canyon floor, lighting the rock walls and the boulder."></figure>
+      <div class="feature-text">
+        <p class="label">03 · Lightning</p>
+        <h2>Every strike is a light.</h2>
+        <p>The game&rsquo;s lightning bolts are light sources in the path tracer. For the moment a bolt is on screen it lights the canyon walls and the water and casts real shadows. It isn&rsquo;t just a brighter screen.</p>
+      </div>
+    </article>
+    <article class="feature" id="fire">
+      <figure class="shot"><img loading="lazy" src="/assets/fire.webp" width="1600" height="900" alt="A low stone room at night, lit only by a fire burning in a wall alcove."></figure>
+      <div class="feature-text">
+        <p class="label">04 · Fire</p>
+        <h2>Lit by what burns.</h2>
+        <p>Fires light the room from the pixels that actually glow, flicker with their animation and are blocked by walls. Below the canyon, two of them are the only light in the room.</p>
+      </div>
+    </article>
+    <article class="feature" id="reflections">
+      <figure class="shot"><img loading="lazy" src="/assets/reflect.webp" width="1600" height="900" alt="The white Improbable Mission Facility sign mirrored in the standing water beside the blue gate lights, a boulder lit by a strike on the left."></figure>
+      <div class="feature-text">
+        <p class="label">05 · Reflections</p>
+        <h2>Traced, not faked.</h2>
+        <p>Reflections are traced rays, with exact Fresnel for water, glass and metal. Anything off screen still reflects, including the sky, the walls behind you and the inside of a room.</p>
+      </div>
+    </article>
+  </main>
+
+  <section class="first wrap" id="first-level">
+    <div class="first-head">
+      <div>
+        <p class="label">The first level</p>
+        <h2>Hollywood Holocaust, lit by its own lamps.</h2>
+      </div>
+      <div class="slide-nav"><span class="label" aria-live="polite"></span><button type="button" aria-label="Previous picture">&larr;</button><button type="button" aria-label="Next picture">&rarr;</button></div>
+    </div>
+    <div class="slides" tabindex="0" role="region" aria-label="Pictures of the first level">
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-ship.webp" width="1600" height="900" alt="The rooftop at the start of Hollywood Holocaust: Duke&rsquo;s red ship falling past the fence with a trail of explosions, the towers lit behind it."></div><figcaption><strong>The crash</strong> Duke&rsquo;s ship goes down behind the fence. The explosions trailing it light the deck.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-street.webp" width="1600" height="900" alt="A night street with a red neon CINEMA sign on the wall and a lit yellow marquee over the boarded entrance."></div><figcaption><strong>The cinema street</strong> The red neon reaches up the building, the marquee lights the road.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-booth.webp" width="1600" height="900" alt="The cinema entrance under the marquee, white light on the sidewalk, an Assault Trooper looking out of the ticket window."></div><figcaption><strong>The ticket booth</strong> The lamps under the marquee light the sidewalk and the trooper in the window.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-stand.webp" width="1600" height="900" alt="A long cinema snack counter under bright ceiling panels, an Assault Trooper coming at the viewer between the counters."></div><figcaption><strong>The snack counter</strong> Light from the ceiling panels, and somebody already behind the counter.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-restroom.webp" width="1600" height="900" alt="A tiled restroom with a red floor, an Assault Trooper crouching above the stalls, the tiles near him lit orange by his laser."></div><figcaption><strong>The restroom</strong> A laser shot lights the wall as it passes.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-arcade.webp" width="1600" height="900" alt="A dark arcade with two Assault Troopers, a laser shot in flight lighting the floor tiles orange."></div><figcaption><strong>The arcade</strong> The trooper&rsquo;s shot lights the floor as it flies.</figcaption></figure>
+        <figure class="slide"><div class="shot"><img loading="lazy" src="/assets/e1-fire.webp" width="1600" height="900" alt="A burning dumpster at night, its light on the wall and on the star plates set in the sidewalk."></div><figcaption><strong>Dumpster fire</strong> One fire lights the alley and the stars on the sidewalk.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="also bb-pattern" id="renderer">
+    <div class="wrap">
+      <p class="label">Also in the renderer</p>
+      <ul class="grid">
+        <li><h3>Sprite light</h3><p>Explosions, lamps and the blue gate lights are light sources too, sampled with shadow rays like everything else.</p></li>
+        <li><h3>Flashlight</h3><p>A ray-traced flashlight for the dark corners. Duke&rsquo;s own HD model casts a shadow too.</p></li>
+        <li><h3>Materials</h3><p>Every texture can be a full MaterialX Standard Surface, with a library of physical presets: asphalt, concrete, metals, water.</p></li>
+        <li><h3>In-game editor</h3><p>Press Tab to pick any surface and edit its material, emission, displacement and rain while the game runs. <a href="/editor/">How to use it</a></p></li>
+        <li><h3>Skies and levels</h3><p>HDRI skies, sky light, global illumination strength and exposure can be set for each level.</p></li>
+        <li><h3>HD pack models</h3><p>The High Resolution Pack&rsquo;s 3D models for enemies and props are traced like the rest of the world.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="launcher wrap" id="launcher">
+    <p class="label">Launcher</p>
+    <h2>One list for every game, add-on, mod and map.</h2>
+    <p class="approach-lead">The launcher finds the games you own, the add-ons beside them and the mods and user maps in your folders, and lists each of them once. Type a few letters to find one, and star the ones you play to keep them at the top. The same files found in two folders show as one entry marked &times;2, with both folders named, and a map that needs commands only EDuke32 has is marked before you start it.</p>
+    <div class="launcher-shots">
+      <figure><div class="shot"><img loading="lazy" src="/assets/launcher-start.webp" width="1100" height="1367" alt="The Raze RTX launcher: the banner with minimize and close in its corner, a search box, filters for favourites, games, add-ons, mods, maps and duplicates, and the list of installed games and add-ons."></div><figcaption>Installed games first, then add-ons, mods and maps. The banner is the title bar.</figcaption></figure>
+      <figure><div class="shot"><img loading="lazy" src="/assets/launcher-search.webp" width="1100" height="1367" alt="The launcher with &lsquo;rdrm&rsquo; typed in the search box: REDRUM is picked, the matching letters in orange, and the note below says the same files were found in two folders."></div><figcaption>&lsquo;rdrm&rsquo; finds REDRUM. The letters that matched are lit.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="approach wrap" id="approach">
+    <p class="label">Approach</p>
+    <h2>One new renderer in a clean Raze. The game&rsquo;s own art does the rest.</h2>
+    <p class="approach-lead">Raze RTX is the Raze source port with a Direct3D 12 path tracer added to it. The games and their data stay as they are: the renderer works from what the engine already draws and what the textures already hold.</p>
+    <ol class="steps">
+      <li><span class="n">01</span><h3>A clean fork of Raze</h3><p>It starts from current Raze and adds a renderer beside its OpenGL and Vulkan ones. The game code is Raze&rsquo;s, so levels, add-ons and user maps play as they do there.</p></li>
+      <li><span class="n">02</span><h3>Whatever the engine draws is traced</h3><p>Each frame, the sectors, sprites and HD models Raze draws are captured into one acceleration structure and traced by a single compute shader with inline ray tracing (RayQuery, shader model 6.5). Nothing is converted ahead of time, so any map works.</p></li>
+      <li><span class="n">03</span><h3>The light comes from the art</h3><p>Pixels that glow in the textures become light sources: the fullbright colours of the classic art and the bright areas of the HD textures. They go into a light tree sampled with shadow rays, so lightning, fires and lamps light the level as they flicker. Nothing is baked. Where a texture glows too little or too much, its strength is set once for that texture.</p></li>
+      <li><span class="n">04</span><h3>The HD pack, not a repaint</h3><p>The <a href="https://hrp.duke4.net/">High Resolution Pack</a>&rsquo;s textures are kept. Their heights are carved into real geometry, low spots fill with rain, and any texture can be given a MaterialX Standard Surface from a set of physical presets. The settings are plain text files beside the game, edited live in the game&rsquo;s Tab editor.</p></li>
+      <li><span class="n">05</span><h3>DLSS Ray Reconstruction denoises</h3><p>The tracer renders at a lower resolution with jittered samples and hands Ray Reconstruction the colour, normals, depth and motion it needs. It denoises and upscales in one pass; there is no hand-written denoiser. That ties Raze RTX to NVIDIA RTX cards on Windows for now.</p></li>
+    </ol>
+  </section>
+
+  <section class="similar" id="similar">
+    <div class="wrap">
+      <p class="label">Related projects</p>
+      <h2>What this builds on, and who else is tracing Duke.</h2>
+      <p class="approach-lead">Separate projects with their own teams, worth a look if you like this one.</p>
+      <div class="projects">
+      <a class="project" href="https://hrp.duke4.net/">
+        <img class="project-shot" loading="lazy" src="/assets/hrp.webp" width="960" height="527" alt="The rooftop where Duke lands at the start of Hollywood Holocaust, the skylight and the fence against the lit towers, in the High Resolution Pack&rsquo;s textures in Raze RTX.">
+        <span class="project-head"><strong>Duke Nukem 3D High Resolution Pack</strong><span class="label">the HRP team · hrp.duke4.net</span></span>
+        <span>The community&rsquo;s long-running remake of Duke&rsquo;s art: high-resolution textures and 3D models for the walls, props and enemies. Raze RTX traces them as they are, carves their textures into real relief and pours rain into them. Every surface in the film above comes from it.</span>
+        <span class="go">hrp.duke4.net &rarr; <span class="credit">E1L1 rooftop in Raze RTX</span></span>
+      </a>
+      <a class="project" href="https://github.com/postmemetic/Duke-RT">
+        <img class="project-shot" loading="lazy" src="/assets/duke-rt.webp" width="960" height="538" alt="Duke-RT: a Hollywood Holocaust street at night with a lit cinema marquee, path traced.">
+        <span class="project-head"><strong>Duke-RT</strong><span class="label">by postmemetic · GitHub</span></span>
+        <span>A Raze fork with a ray-tracing backend on NVIDIA NRI, for Direct3D 12 and Vulkan, with a first Linux build. It has DLSS Ray Reconstruction and FSR, PBR materials remastered for episodes 1 to 3, and releases you can download and play today.</span>
+        <span class="go">github.com/postmemetic/Duke-RT &rarr; <span class="credit">screenshot from its README</span></span>
+      </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="wrap">
+      <a class="logo" href="https://bnblab.io">
+        <svg class="logo-mark" width="32" height="32" aria-hidden="true"><use href="#mark"/></svg>
+        <span class="bb-wordmark"><b>B&amp;B</b> Lab</span>
+      </a>
+      <p class="label fine">Raze RTX is a fan project by B&amp;B Lab, not affiliated with Gearbox, 3D Realms or NVIDIA. Duke Nukem 3D is a trademark of its owner. Game data is not included. Footage uses the <a href="https://hrp.duke4.net/">Duke Nukem 3D High Resolution Pack</a>, the long-running community project that gives Duke HD textures and 3D models. No trackers, no cookies.</p>
+    </div>
+  </footer>
+  <script>// The part being read is lit in the section bar, and kept in view there on a phone.
+    (function () {
+      var row = document.querySelector(".toc-row"), links = {}, seen = {};
+      document.querySelectorAll(".toc a").forEach(function (a) { links[a.hash.slice(1)] = a; });
+      var parts = Object.keys(links).map(function (id) { return document.getElementById(id); });
+      var watch = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+        var current = null;
+        parts.forEach(function (p) { if (!current && seen[p.id]) current = p.id; });
+        Object.keys(links).forEach(function (id) { links[id].classList.toggle("on", id === current); });
+        if (current && row.scrollWidth > row.clientWidth) row.scrollTo({ left: links[current].offsetLeft - 16, behavior: "smooth" });
+      }, { rootMargin: "-45% 0px -50% 0px" });
+      parts.forEach(function (p) { watch.observe(p); });
+    })();
+    // The first level's pictures: the row scrolls by itself, the buttons move it one along.
+    (function () {
+      var row = document.querySelector(".slides"), n = row.children.length;
+      var count = document.querySelector(".slide-nav .label"), b = document.querySelectorAll(".slide-nav button");
+      function step() { return row.children[1].offsetLeft - row.children[0].offsetLeft; }
+      function at() { return Math.min(n - 1, Math.round(row.scrollLeft / step())); }
+      function go(d) { row.scrollTo({ left: ((at() + d + n) % n) * step(), behavior: "smooth" }); }
+      function show() { var t = at() + 1 + " / " + n; if (count.textContent !== t) count.textContent = t; }
+      b[0].onclick = function () { go(-1); };
+      b[1].onclick = function () { go(1); };
+      row.addEventListener("scroll", show, { passive: true });
+      show();
+    })();
+  </script>
+</body>
+</html>

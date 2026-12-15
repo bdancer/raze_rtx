@@ -1,0 +1,435 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Raze RTX - lighting editor</title>
+<style>
+:root{--bg:#14161a;--panel:#1c1f26;--line:#2c313b;--ink:#d8dde6;--dim:#8b93a3;
+      --hot:#ff8a3d;--sel:#4da3ff;--lit:#ffcf5c;--dark:#3d63a8;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+#app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;height:100%}
+header{grid-column:1/3;display:flex;gap:14px;align-items:center;padding:8px 12px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+header b{color:var(--hot)}
+header .sp{flex:1}
+button{background:#262b34;color:var(--ink);border:1px solid var(--line);border-radius:4px;
+  padding:4px 10px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--hot)}
+button.on{background:var(--hot);color:#14161a;border-color:var(--hot)}
+#mapwrap{position:relative;overflow:hidden}
+canvas{display:block;cursor:crosshair}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:10px}
+h3{margin:14px 0 6px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+h3:first-child{margin-top:0}
+.row{display:flex;align-items:center;gap:8px;margin:5px 0}
+.row label{width:74px;color:var(--dim);flex:none}
+.row input[type=range]{flex:1;min-width:0}
+.row input[type=number]{width:66px;background:#12151a;color:var(--ink);
+  border:1px solid var(--line);border-radius:3px;padding:2px 5px;font:inherit}
+.key{font-family:Consolas,monospace;color:var(--lit);word-break:break-all}
+.muted{color:var(--dim)}
+#preview{width:100%;border:1px solid var(--line);border-radius:4px;background:#000;display:block}
+#legend{position:absolute;left:10px;bottom:10px;background:#14161ad9;border:1px solid var(--line);
+  border-radius:4px;padding:7px 9px;font-size:11px;color:var(--dim);pointer-events:none}
+#legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:6px}
+#status{padding:5px 0;min-height:20px;color:var(--dim);font-size:12px}
+.err{color:#ff6b6b}
+.parts{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.parts button{padding:3px 8px;font-size:12px}
+</style>
+
+<div id="app">
+<header>
+  <b>RTX lighting</b>
+  <span id="mapname" class="muted">connecting...</span>
+  <span class="sp"></span>
+  <button id="freeze">Freeze</button>
+  <button id="step1">Step 1</button>
+  <button id="step10">Step 10</button>
+  <span id="simtic" class="muted"></span>
+  <span class="sp"></span>
+  <button id="save">Save overrides</button>
+</header>
+
+<div id="mapwrap">
+  <canvas id="map"></canvas>
+  <div id="legend">
+    <div><i style="background:#5a6272"></i>wall</div>
+    <div><i style="background:#ffcf5c"></i>emits light</div>
+    <div><i style="background:#3d63a8"></i>set to dark</div>
+    <div><i style="background:#4da3ff"></i>selected</div>
+    <div style="margin-top:5px">drag pan &middot; wheel zoom &middot; click select &middot; shift-click place player</div>
+  </div>
+</div>
+
+<aside>
+  <h3>Live view</h3>
+  <img id="preview" alt="game view">
+  <div id="status"></div>
+
+  <h3>Selection</h3>
+  <div id="selkey" class="key">nothing selected</div>
+  <div id="seldesc" class="muted"></div>
+  <div class="parts" id="parts"></div>
+
+  <h3>Emission</h3>
+  <div class="row"><label>emissive</label>
+    <input type="range" id="emR" min="0" max="20" step="0.05" value="0">
+    <input type="number" id="emN" step="0.05" value="0"></div>
+  <div class="row"><label>tint</label><input type="color" id="tint" value="#ffffff"></div>
+  <div class="row"><label>full face</label><input type="checkbox" id="full"></div>
+
+  <h3>Surface</h3>
+  <div class="row"><label>metallic</label>
+    <input type="range" id="meR" min="0" max="1" step="0.01" value="0">
+    <input type="number" id="meN" step="0.01" value="0"></div>
+  <div class="row"><label>roughness</label>
+    <input type="range" id="roR" min="0" max="1" step="0.01" value="1">
+    <input type="number" id="roN" step="0.01" value="1"></div>
+  <div class="row"><button id="clear">Clear override</button>
+    <button id="applyTex">Apply to whole texture</button></div>
+
+  <h3>Scene</h3>
+  <div class="row"><label>IBL sky</label>
+    <input type="range" id="skyR" min="0" max="20" step="0.1" value="5">
+    <input type="number" id="skyN" step="0.1" value="5"></div>
+  <div class="row"><label>fire</label>
+    <input type="range" id="spR" min="0" max="4000" step="10" value="500">
+    <input type="number" id="spN" step="10" value="500"></div>
+  <div class="row"><label>bounces</label>
+    <input type="range" id="bnR" min="0" max="4" step="1" value="1">
+    <input type="number" id="bnN" step="1" value="1"></div>
+</aside>
+</div>
+
+<script>
+const $ = s => document.getElementById(s);
+const cv = $('map'), cx = cv.getContext('2d');
+let level = null, ov = {}, state = null;
+let view = {x:0, y:0, s:0.12}, drag = null;
+let sel = null;              // {kind:'wall'|'flat', index, part}
+let frozen = false;
+
+const say = (m, bad) => { const s = $('status'); s.textContent = m; s.className = bad ? 'err' : ''; };
+
+async function jget(u){
+  const r = await fetch(u);
+  if(!r.ok) throw new Error(((await r.json()).error) || r.status);
+  return r.json();
+}
+async function jpost(u, b){
+  const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify(b || {})});
+  if(!r.ok) throw new Error(((await r.json()).error) || r.status);
+  return r.json();
+}
+
+// ------------------------------------------------------------------ naming
+// Must match the ray tracer exactly: "@MAP:w<wall>.<part>" for a wall piece,
+// "@MAP:s<sector>.<f|c>" for a floor or ceiling.
+function keyFor(s){
+  if(!s || !level) return null;
+  return s.kind === 'wall'
+    ? '@' + level.map + ':w' + s.index + '.' + s.part
+    : '@' + level.map + ':s' + s.index + '.' + s.part;
+}
+
+// -------------------------------------------------------------------- draw
+function toScreen(x, y){ return [(x - view.x) * view.s + cv.width/2, (y - view.y) * view.s + cv.height/2]; }
+function toWorld(px, py){ return [(px - cv.width/2) / view.s + view.x, (py - cv.height/2) / view.s + view.y]; }
+
+function wallColour(i){
+  if(sel && sel.kind === 'wall' && sel.index === i) return '#4da3ff';
+  for(let p = 0; p < 8; p++){
+    const o = ov['@' + level.map + ':w' + i + '.' + p];
+    if(o && o.emissive > 0) return '#ffcf5c';
+    if(o && o.emissive === 0) return '#3d63a8';
+  }
+  return '#5a6272';
+}
+
+function ringOf(s){
+  const out = [];
+  for(const wi of s.walls){ const w = level.walls[wi]; if(w) out.push(w); }
+  return out;
+}
+
+function draw(){
+  cv.width = cv.parentElement.clientWidth;
+  cv.height = cv.parentElement.clientHeight;
+  cx.fillStyle = '#14161a';
+  cx.fillRect(0, 0, cv.width, cv.height);
+  if(!level) return;
+
+  // Only flats carrying a setting are filled, so a lit floor or ceiling shows
+  // up without burying the plan under 300 shaded polygons.
+  for(const s of level.sectors){
+    const of_ = ov['@' + level.map + ':s' + s.i + '.f'];
+    const oc  = ov['@' + level.map + ':s' + s.i + '.c'];
+    const lit = (of_ && of_.emissive > 0) || (oc && oc.emissive > 0);
+    const isSel = sel && sel.kind === 'flat' && sel.index === s.i;
+    if(!lit && !isSel) continue;
+    const ring = ringOf(s);
+    if(!ring.length) continue;
+    cx.beginPath();
+    ring.forEach((w, k) => { const p = toScreen(w.x1, w.y1); k ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); });
+    cx.closePath();
+    cx.fillStyle = isSel ? 'rgba(77,163,255,.28)' : 'rgba(255,207,92,.16)';
+    cx.fill();
+  }
+
+  for(const w of level.walls){
+    const a = toScreen(w.x1, w.y1), b = toScreen(w.x2, w.y2);
+    cx.strokeStyle = wallColour(w.i);
+    cx.lineWidth = (w.nextsector < 0) ? 1.6 : 0.7;   // solid walls read heavier
+    cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke();
+  }
+
+  if(state && state.pos){
+    const p = toScreen(state.pos[0], state.pos[1]);
+    const a = (state.yaw || 0) * Math.PI / 180;
+    cx.strokeStyle = '#ff8a3d'; cx.lineWidth = 2;
+    cx.beginPath(); cx.arc(p[0], p[1], 6, 0, 7); cx.stroke();
+    cx.beginPath(); cx.moveTo(p[0], p[1]);
+    cx.lineTo(p[0] + Math.cos(a) * 16, p[1] + Math.sin(a) * 16); cx.stroke();
+  }
+}
+
+// ----------------------------------------------------------------- picking
+function nearestWall(wx, wy){
+  let best = null, bd = Infinity;
+  for(const w of level.walls){
+    const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L = dx*dx + dy*dy;
+    let t = L ? ((wx - w.x1) * dx + (wy - w.y1) * dy) / L : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = w.x1 + dx*t, py = w.y1 + dy*t;
+    const d = (wx - px) * (wx - px) + (wy - py) * (wy - py);
+    if(d < bd){ bd = d; best = w; }
+  }
+  return {wall: best, dist: Math.sqrt(bd)};
+}
+
+function sectorAt(wx, wy){
+  for(const s of level.sectors){
+    const ring = ringOf(s);
+    let inside = false;
+    for(let i = 0, j = ring.length - 1; i < ring.length; j = i++){
+      const a = ring[i], b = ring[j];
+      const dy = (b.y1 - a.y1) || 1e-9;
+      if(((a.y1 > wy) !== (b.y1 > wy)) && (wx < (b.x1 - a.x1) * (wy - a.y1) / dy + a.x1)) inside = !inside;
+    }
+    if(inside) return s;
+  }
+  return null;
+}
+
+// --------------------------------------------------------------- selection
+const PARTS = {1:'upper', 2:'middle', 3:'middle (2-sided)', 4:'lower'};
+
+function partButton(label, on, fn){
+  const b = document.createElement('button');
+  b.textContent = label;
+  if(on) b.className = 'on';
+  b.onclick = fn;
+  return b;
+}
+
+function select(s){
+  sel = s;
+  $('selkey').textContent = keyFor(s) || 'nothing selected';
+  $('parts').innerHTML = '';
+  if(s && s.kind === 'wall'){
+    const w = level.walls[s.index];
+    $('seldesc').textContent = 'wall ' + s.index + ' - ' + (PARTS[s.part] || 'part ' + s.part)
+      + ' - texture ' + (w.tex || 'none')
+      + (w.nextsector < 0 ? ' - solid' : ' - opens to sector ' + w.nextsector);
+    [1,2,3,4].forEach(p => $('parts').appendChild(
+      partButton(PARTS[p], p === s.part, () => select({kind:'wall', index:s.index, part:p}))));
+  } else if(s){
+    const sec = level.sectors[s.index];
+    const tex = s.part === 'f' ? sec.floortex : sec.ceiltex;
+    $('seldesc').textContent = 'sector ' + s.index + ' - ' + (s.part === 'f' ? 'floor' : 'ceiling')
+      + ' - texture ' + (tex || 'none')
+      + ' - floor z ' + sec.floorz.toFixed(0) + ', ceiling z ' + sec.ceilingz.toFixed(0);
+    [['f','floor'], ['c','ceiling']].forEach(pair => $('parts').appendChild(
+      partButton(pair[1], pair[0] === s.part, () => select({kind:'flat', index:s.index, part:pair[0]}))));
+  } else {
+    $('seldesc').textContent = '';
+  }
+  loadValues();
+  draw();
+}
+
+function setPair(id, v){ $(id + 'R').value = v; $(id + 'N').value = v; }
+
+function loadValues(){
+  const k = keyFor(sel);
+  const o = (k && ov[k]) || {};
+  setPair('em', o.emissive !== undefined ? o.emissive : 0);
+  setPair('me', o.metallic !== undefined ? o.metallic : 0);
+  setPair('ro', o.roughness !== undefined ? o.roughness : 1);
+  $('full').checked = !!o.full;
+  const t = o.tint || [1, 1, 1];
+  $('tint').value = '#' + t.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+
+function pair(id, onchange){
+  const r = $(id + 'R'), n = $(id + 'N');
+  r.oninput = () => { n.value = r.value; onchange(parseFloat(r.value)); };
+  n.oninput = () => { r.value = n.value; onchange(parseFloat(n.value)); };
+}
+
+// ---------------------------------------------------------------- applying
+function tintValue(){
+  const hex = $('tint').value;
+  return [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255);
+}
+
+let pending = null;
+function apply(){
+  const k = keyFor(sel);
+  if(!k) return;
+  clearTimeout(pending);
+  // One round trip per gesture rather than one per pixel of slider travel.
+  pending = setTimeout(async () => {
+    try{
+      await jpost('/api/emissive', {name:k, emissive:parseFloat($('emN').value),
+                                    tint:tintValue(), full:$('full').checked});
+      await jpost('/api/surface', {name:k, metallic:parseFloat($('meN').value),
+                                   roughness:parseFloat($('roN').value)});
+      ov = await jget('/api/overrides');
+      draw();
+      say('applied to ' + k);
+    }catch(e){ say(e.message, true); }
+  }, 120);
+}
+pair('em', apply); pair('me', apply); pair('ro', apply);
+$('tint').oninput = apply;
+$('full').onchange = apply;
+
+$('clear').onclick = async () => {
+  const k = keyFor(sel);
+  if(!k) return;
+  try{
+    await jpost('/api/clear', {name:k});
+    ov = await jget('/api/overrides');
+    loadValues(); draw(); say('cleared ' + k);
+  }catch(e){ say(e.message, true); }
+};
+
+$('applyTex').onclick = async () => {
+  if(!sel) return;
+  const tex = sel.kind === 'wall' ? level.walls[sel.index].tex
+    : (sel.part === 'f' ? level.sectors[sel.index].floortex : level.sectors[sel.index].ceiltex);
+  if(!tex) return say('this surface has no texture name', true);
+  try{
+    await jpost('/api/emissive', {name:tex, emissive:parseFloat($('emN').value),
+                                  tint:tintValue(), full:$('full').checked});
+    await jpost('/api/surface', {name:tex, metallic:parseFloat($('meN').value),
+                                 roughness:parseFloat($('roN').value)});
+    ov = await jget('/api/overrides');
+    draw(); say('applied to every surface using ' + tex);
+  }catch(e){ say(e.message, true); }
+};
+
+$('save').onclick = async () => {
+  try{ await jpost('/api/save'); say('written to rtx/materials.txt'); }
+  catch(e){ say(e.message, true); }
+};
+
+for(const item of [['sky','d3d12_rt_sky'], ['sp','d3d12_rt_sprite_emissive'], ['bn','d3d12_rt_bounces']])
+  pair(item[0], v => jpost('/api/cvar', {name:item[1], value:String(v)}).catch(e => say(e.message, true)));
+
+// ------------------------------------------------------- animation control
+$('freeze').onclick = async () => {
+  frozen = !frozen;
+  try{ await jpost('/api/freeze', {on:frozen}); }catch(e){ say(e.message, true); }
+};
+$('step1').onclick = () => jpost('/api/step', {tics:1}).catch(e => say(e.message, true));
+$('step10').onclick = () => jpost('/api/step', {tics:10}).catch(e => say(e.message, true));
+
+// ------------------------------------------------------------------- input
+cv.addEventListener('mousedown', e => {
+  drag = {x:e.clientX, y:e.clientY, vx:view.x, vy:view.y, moved:false};
+});
+addEventListener('mousemove', e => {
+  if(!drag) return;
+  if(Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3) drag.moved = true;
+  view.x = drag.vx - (e.clientX - drag.x) / view.s;
+  view.y = drag.vy - (e.clientY - drag.y) / view.s;
+  draw();
+});
+addEventListener('mouseup', async e => {
+  if(!drag) return;
+  const wasDrag = drag.moved;
+  drag = null;
+  if(wasDrag || !level) return;
+  const r = cv.getBoundingClientRect();
+  const w = toWorld(e.clientX - r.left, e.clientY - r.top);
+
+  if(e.shiftKey){
+    const s = sectorAt(w[0], w[1]);
+    if(!s) return say('shift-click inside a sector to stand there', true);
+    try{
+      await jpost('/api/place', {sector:s.i, x:w[0], y:w[1]});
+      say('standing in sector ' + s.i);
+    }catch(err){ say(err.message, true); }
+    return;
+  }
+
+  // Near a wall means the wall was meant; otherwise the floor under the click.
+  const near = nearestWall(w[0], w[1]);
+  if(near.wall && near.dist < 12 / view.s) select({kind:'wall', index:near.wall.i, part:2});
+  else { const s = sectorAt(w[0], w[1]); if(s) select({kind:'flat', index:s.i, part:'f'}); }
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const before = toWorld(e.clientX - r.left, e.clientY - r.top);
+  view.s *= e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  const after = toWorld(e.clientX - r.left, e.clientY - r.top);
+  view.x += before[0] - after[0];
+  view.y += before[1] - after[1];
+  draw();
+}, {passive:false});
+addEventListener('resize', draw);
+
+// -------------------------------------------------------------------- loop
+async function boot(){
+  try{
+    state = await jget('/api/state');
+    level = await jget('/api/level');
+    ov = await jget('/api/overrides');
+    $('mapname').textContent = level.map + ' - ' + level.sectors.length + ' sectors, '
+      + level.walls.length + ' walls';
+    const xs = level.walls.map(w => w.x1), ys = level.walls.map(w => w.y1);
+    const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    const y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    view.x = (x0 + x1) / 2; view.y = (y0 + y1) / 2;
+    view.s = Math.min(cv.parentElement.clientWidth / (x1 - x0 + 1),
+                      cv.parentElement.clientHeight / (y1 - y0 + 1)) * 0.9;
+    setPair('sky', parseFloat(state.cvars.d3d12_rt_sky));
+    setPair('sp', parseFloat(state.cvars.d3d12_rt_sprite_emissive));
+    setPair('bn', parseFloat(state.cvars.d3d12_rt_bounces));
+    say('connected');
+    draw();
+  }catch(e){
+    say('cannot reach the game: ' + e.message, true);
+    setTimeout(boot, 2000);
+  }
+}
+
+setInterval(async () => {
+  try{
+    state = await jget('/api/state');
+    frozen = !!state.frozen;
+    $('freeze').className = frozen ? 'on' : '';
+    $('freeze').textContent = frozen ? 'Frozen' : 'Freeze';
+    $('simtic').textContent = 'sim tic ' + state.simtic;
+    draw();
+  }catch(e){}
+}, 500);
+
+setInterval(() => { $('preview').src = '/api/frame.jpg?t=' + Date.now(); }, 700);
+boot();
+</script>

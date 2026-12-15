@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<title>Material editor</title>
+<style>
+:root{--ink:#15151A;--panel:#1C1C22;--raise:#24242B;--hover:#2B2B33;--line:#33333B;--paper:#FBF9F5;--muted:#9A968E;--dim:#6E6B66;--signal:#E8552B;--ok:#4FB37A;--draft:#F0C875;--saved:#9CC0FF;--surf:#E79AF0}
+*{box-sizing:border-box}html,body{height:100%}
+html{color-scheme:dark}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#3A3A44;border:2px solid transparent;background-clip:padding-box;border-radius:6px}
+::-webkit-scrollbar-thumb:hover{background:#56565F;background-clip:padding-box}::-webkit-scrollbar-button{display:none;width:0;height:0}
+body{margin:0;background:var(--ink);color:var(--paper);font:13px/1.45 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.top{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:15px;margin:0;font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);flex:none}
+#meth{display:grid;grid-template-columns:1fr 1fr}
+#meth button{text-align:left}
+.seg button{background:none;border:0;padding:5px 11px;cursor:pointer;color:var(--muted);white-space:nowrap}
+.seg button.on{background:var(--raise);color:var(--paper);box-shadow:inset 0 -2px 0 var(--signal)}
+.seg button:disabled{opacity:.35;cursor:default}
+.search{background:var(--ink);border:1px solid var(--line);padding:5px 10px;width:220px}
+.search:focus,.num:focus,select:focus,textarea:focus{outline:none;border-color:var(--signal)}
+.sp{flex:1}
+.pill{font:500 11px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border:1px solid var(--line);color:var(--muted);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.live{color:#8fe0ae;border-color:#2f5d43}.pill.dirty{color:var(--draft);border-color:#5a4a26;cursor:pointer}
+.btn{background:var(--ink);border:1px solid var(--line);padding:5px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#5a5a66}.btn:disabled{opacity:.4;cursor:default}
+.btn.p{background:var(--signal);border-color:var(--signal);color:var(--ink);font-weight:600}
+.btn.s{padding:3px 8px;font-size:12px}
+kbd{font:500 10px/1 "IBM Plex Mono",monospace;color:var(--dim);margin-left:5px}
+.btn.p kbd{color:#4a1a0c}
+.main{display:grid;grid-template-columns:210px minmax(0,1fr) 500px;min-height:0}
+.lib{border-right:1px solid var(--line);overflow:auto;padding:8px 0;background:var(--panel)}
+.lib h3{font:500 10px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:14px 14px 6px}
+.g{display:flex;justify-content:space-between;padding:6px 14px;cursor:pointer;color:var(--muted);border-left:2px solid transparent}
+.g:hover{background:var(--hover);color:var(--paper)}.g.on{background:var(--raise);color:var(--paper);border-left-color:var(--signal)}
+.g .n{font-family:"IBM Plex Mono",monospace;color:var(--dim)}
+.list{overflow:auto;padding:12px;position:relative}
+.listhead{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);padding:6px;cursor:pointer;user-select:none}
+.card:hover{border-color:#4a4a54}.card.sel{border-color:var(--signal);box-shadow:0 0 0 1px var(--signal)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.pair img{width:100%;aspect-ratio:1;object-fit:contain;background:#000;display:block}
+.row{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.sub{color:var(--dim);font-size:12px}
+.tags{display:flex;gap:3px;flex-wrap:wrap;margin-top:5px}
+.tag{font:500 9px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.04em;padding:3px 4px;background:var(--raise);color:var(--muted)}
+.tag.e{background:#3a2a20;color:#f5a27f}.tag.k{background:#1f2b3a;color:var(--saved)}.tag.d{background:#3a3020;color:var(--draft)}.tag.s{background:#33223a;color:var(--surf)}
+.tag.acc{background:#1f3a2b;color:#8fe0ae}.tag.rej{background:#3a2420;color:#f09a85}
+.rows{display:grid;gap:4px}
+.srow{display:grid;grid-template-columns:170px 70px 1fr;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);padding:6px 10px;cursor:pointer}
+.srow:hover{border-color:#4a4a54}.srow.sel{border-color:var(--signal)}
+.srow img{width:56px;height:56px;object-fit:contain;background:#000}
+.empty{color:var(--dim);padding:40px;text-align:center}
+/* inspector */
+.insp{border-left:1px solid var(--line);background:var(--panel);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0}
+.ih{padding:12px 14px 8px;border-bottom:1px solid var(--line)}
+.ih .t{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ih .t b{font-size:16px}
+.scope{margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px}
+.tabs button{background:none;border:0;padding:8px 10px;color:var(--muted);cursor:pointer;display:flex;gap:6px;align-items:center}
+.tabs button.on{color:var(--paper);box-shadow:inset 0 -2px 0 var(--signal)}
+.tabs i{font-style:normal;font:500 10px/1 "IBM Plex Mono",monospace;background:#3a3020;color:var(--draft);padding:2px 4px}
+.body{overflow:auto;padding-bottom:16px}
+.sec{border-bottom:1px solid var(--line)}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;color:var(--muted);font:500 11px/1 "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.07em;cursor:pointer;user-select:none}
+.sh b{color:var(--paper);font-weight:500}.sh .c{color:var(--draft)}
+.f{display:grid;grid-template-columns:10px 150px minmax(0,1fr) 70px 18px;gap:8px;align-items:center;padding:3px 14px}
+.f .lab{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f input[type=range]{width:100%;accent-color:var(--signal)}
+.f.def input[type=range]{accent-color:#6a6a74}
+.num{width:70px;background:var(--ink);border:1px solid var(--line);padding:2px 5px;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.mk{width:8px;height:8px;border-radius:50%;border:1px solid #55555f}
+.mk.draft{background:var(--draft);border-color:var(--draft)}.mk.saved{background:var(--saved);border-color:var(--saved)}.mk.tex{background:transparent;border-color:var(--saved)}.mk.surf{background:var(--surf);border-color:var(--surf)}
+.rs{color:var(--dim);cursor:pointer;text-align:center}.rs:hover{color:var(--paper)}
+.f.off{opacity:.45}
+.f input[type=color]{width:100%;height:20px;border:1px solid var(--line);background:none;padding:0}
+.vec{display:flex;gap:4px}.vec .num{width:100%}
+.help{color:var(--dim);font-size:12px;padding:2px 14px 6px}
+.presets{display:flex;flex-wrap:wrap;gap:5px;padding:10px 14px}
+.presets button{border:1px solid var(--line);background:none;padding:3px 8px;font-size:12px;color:var(--muted);cursor:pointer}
+.presets button:hover{color:var(--paper);border-color:#5a5a66}
+.presets select{background:var(--ink);border:1px solid var(--line);padding:3px 6px;font-size:12px}
+.readout{color:#9cd2ff;font-size:12px;padding:2px 14px 8px}
+.plib{padding:8px 14px 12px}
+.plib input.search{width:100%;margin-bottom:6px}
+.plib .cats{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.plib .cats button{border:1px solid var(--line);background:none;padding:2px 8px;font-size:12px;color:var(--muted);cursor:pointer}
+.plib .cats button.on{color:var(--paper);border-color:var(--signal)}
+.plib .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}
+.plib .tile{border:1px solid var(--line);background:none;padding:6px 8px;text-align:left;cursor:pointer;color:var(--paper);font-size:12px;display:flex;gap:8px;align-items:center}
+.plib .tile:hover{border-color:#5a5a66}
+.plib .tile i{flex:none;width:22px;height:22px;border-radius:50%;display:block}
+.plib .tile small{display:block;color:var(--dim);font-size:10.5px;line-height:1.2}
+.view{position:relative;background:#000;margin:10px 14px 0;cursor:crosshair}
+.view img{width:100%;display:block}
+.hint{position:absolute;left:8px;bottom:8px;font:500 11px/1.3 "IBM Plex Mono",monospace;color:#ddd;background:rgba(0,0,0,.6);padding:3px 6px;pointer-events:none}
+.foot{border-top:1px solid var(--line);background:var(--raise);padding:9px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.foot .msg{flex:1;color:var(--muted);font-size:12px;min-width:120px}
+.drawer{position:fixed;right:16px;top:48px;width:560px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.55);z-index:5;display:none}
+.drawer.on{display:block}
+.drawer table{width:100%;border-collapse:collapse}.drawer td{border-bottom:1px solid var(--line);padding:6px 10px;color:var(--muted);font-size:12px}
+.drawer td:first-child{color:var(--paper);font-family:"IBM Plex Mono",monospace}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--line);padding:8px 14px;z-index:6;display:none}
+.toast.on{display:block}
+.why{padding:6px 14px 10px;color:var(--muted);font-size:12px}
+.why li{margin:2px 0}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Materials</h1>
+  <div class="seg" id="srcs"><button data-src="hrp" class="on">High Resolution Pack</button><button data-src="classic">Classic art</button></div>
+  <input class="search" id="q" placeholder="Search: 150, a note…  ( / )">
+  <span class="sp"></span>
+  <span class="pill" id="gpill" title="the review game on your left monitor"><span class="dot"></span><span id="gtext">review game</span></span>
+  <button class="btn s" id="gprev" title="previous place (P)">◀</button><button class="btn s" id="gnext" title="next place (N)">▶</button>
+  <label class="sub" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="followGame" checked> follow what I pick in the game</label>
+  <button class="btn s" id="undo" title="Ctrl+Z">↶</button><button class="btn s" id="redo" title="Ctrl+Shift+Z">↷</button>
+  <span class="pill" id="dirty"><span class="dot"></span><span id="dirtyText">saved</span></span>
+  <button class="btn s" id="revertAll">Revert</button><button class="btn s p" id="save">Save<kbd>Ctrl S</kbd></button>
+</header>
+<div class="main">
+  <nav class="lib" id="lib"></nav>
+  <section class="list" id="list"></section>
+  <aside class="insp" id="insp"><div></div><div></div><div class="empty">Pick a texture, or pick a surface in the review game (Tab, click).</div><div></div></aside>
+</div>
+<div class="drawer" id="drawer"></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const api=(p,o)=>fetch(p,o).then(r=>r.json());
+const post=(p,b)=>api(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const G={src:"hrp",group:"emits",items:[],sel:new Set(),focus:null,item:null,surface:null,scope:"texture",tab:"look",
+  schema:null,open:{},emDraft:null,imgView:"o",gameSel:null,gesture:null,state:{dirty:0,changes:[]},surfaces:[]};
+const LIB=[
+  ["In the game",[["emits","Emits now"],["dark","Not emitting"],["edited","Edited"],["dirty","Unsaved"],["surfaces","Per-surface edits"]]],
+  ["Emission review",[["high","High confidence"],["medium","Medium"],["low","Low"],["accepted","Accepted"],["full","Whole surface"],["rejected","Rejected"],["skipped","Skipped by the scan"]]],
+  ["Looks like",[["metal","Metal"],["glass","Glass / water"],["wet","Wet / coated"],["glossy","Glossy"],["relief","Relief"]]],
+];
+function inGroup(i,g){
+  if(g==="emits")return i.emits_now; if(g==="dark")return !i.emits_now; if(g==="edited")return i.edited; if(g==="dirty")return i.dirty;
+  if(["metal","glass","wet","glossy","relief"].includes(g))return i.looks.includes(g);
+  return i.group===g;
+}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2600)}
+
+// ---------------------------------------------------------------- lists
+async function load(){
+  G.items=await api("/api/list?src="+G.src);
+  G.surfaces=await api("/api/surfaces");
+  drawLib();drawList();
+}
+function visible(){const q=$("#q").value.trim().toLowerCase();return G.items.filter(i=>!q||(i.material+" "+i.label+" "+i.note).toLowerCase().includes(q))}
+function drawLib(){
+  const v=visible();
+  $("#lib").innerHTML=LIB.map(([h,gs])=>`<h3>${h}</h3>`+gs.map(([g,l])=>{
+    const n=g==="surfaces"?G.surfaces.length:v.filter(i=>inGroup(i,g)).length;
+    return `<div class="g ${G.group===g?"on":""}" data-g="${g}"><span>${l}</span><span class="n">${n}</span></div>`}).join("")).join("");
+  $$(".g").forEach(e=>e.onclick=()=>{G.group=e.dataset.g;G.sel.clear();drawLib();drawList()});
+}
+function cardTags(i){
+  const t=[];
+  if(i.dirty)t.push('<span class="tag d">● unsaved</span>');
+  if(i.status==="accepted")t.push('<span class="tag acc">accepted</span>');if(i.status==="rejected")t.push('<span class="tag rej">rejected</span>');if(i.status==="full")t.push('<span class="tag e">whole surface</span>');
+  if(i.emits_now)t.push(`<span class="tag e">emits${i.emits_how?": "+esc(i.emits_how):""}</span>`);
+  i.looks.forEach(l=>t.push(`<span class="tag k">${l}</span>`));
+  if(i.surface_edits)t.push(`<span class="tag s">${i.surface_edits} surface edit${i.surface_edits>1?"s":""}</span>`);
+  i.used.forEach(m=>t.push(`<span class="tag">${esc(m)}</span>`));
+  return t.join("");
+}
+function drawList(){
+  if(G.group==="surfaces")return drawSurfaceList();
+  const v=visible().filter(i=>inGroup(i,G.group)).sort((a,b)=>(b.dirty-a.dirty)||(b.used.length-a.used.length)||(b.emits_now-a.emits_now)||(b.confidence-a.confidence));
+  G.view=v;
+  const title=LIB.flatMap(g=>g[1]).find(g=>g[0]===G.group)[1];
+  $("#list").innerHTML=`<div class="listhead"><b style="color:var(--paper)">${title}</b><span>${v.length} · Ctrl/Shift-click or Ctrl+A for several</span><span class="sp"></span>${v.length?'<button class="btn s" id="selall">Select all</button>':""}</div>`+
+   (v.length?`<div class="grid">${v.slice(0,600).map(i=>`<div class="card ${G.sel.has(i.key)?"sel":""}" data-k="${i.key}">
+     <div class="pair"><img loading="lazy" src="/img/${G.src}/${i.tile}_d.jpg"><img loading="lazy" src="/img/${G.src}/${i.tile}_e.jpg?v=${i.status}${i.method}"></div>
+     <div class="row" style="margin-top:4px"><b class="mono">${i.material}</b><span class="sub">${esc(i.label)}</span></div>
+     <div class="tags">${cardTags(i)}</div></div>`).join("")}</div>${v.length>600?`<div class="empty">and ${v.length-600} more: search to narrow</div>`:""}`:`<div class="empty">Nothing here.</div>`);
+  $$(".card").forEach(c=>c.onclick=ev=>pick(c.dataset.k,ev));
+  $("#selall")&&($("#selall").onclick=selectAll);
+}
+function drawSurfaceList(){
+  const q=$("#q").value.trim().toLowerCase();
+  const v=G.surfaces.filter(s=>!q||(s.key+" "+(s.texture||"")).toLowerCase().includes(q));
+  $("#list").innerHTML=`<div class="listhead"><b style="color:var(--paper)">Per-surface edits</b><span>${v.length} surfaces with their own settings, overriding their texture's</span></div>
+   <div class="rows">${v.map(s=>{const t=s.texture?parseInt(s.texture.slice(1)):null;return `<div class="srow ${G.surface===s.key?"sel":""}" data-key="${esc(s.key)}" data-tex="${s.texture||""}">
+     <b class="mono">${esc(s.key)}</b>${t!=null?`<img src="/img/hrp/${t}_d.jpg" onerror="this.src='/img/classic/${t}_d.jpg'">`:"<span></span>"}
+     <span class="sub">${s.texture||"?"} · ${s.fields.join(", ")||"new"}${s.dirty?' · <span style="color:var(--draft)">unsaved</span>':""}</span></div>`}).join("")}</div>`;
+  $$(".srow").forEach(r=>r.onclick=()=>openSurface(r.dataset.key,r.dataset.tex));
+}
+function selectAll(){G.sel=new Set(G.view.map(i=>i.key));markCards();openBatch()}
+function markCards(){$$(".card").forEach(c=>c.classList.toggle("sel",G.sel.has(c.dataset.k)))}
+function pick(k,ev){
+  if(ev&&(ev.ctrlKey||ev.metaKey)){G.sel.has(k)?G.sel.delete(k):G.sel.add(k)}
+  else if(ev&&ev.shiftKey&&G.focus){const a=G.view.findIndex(i=>i.key===G.focus),b=G.view.findIndex(i=>i.key===k);for(let x=Math.min(a,b);x<=Math.max(a,b);x++)G.sel.add(G.view[x].key)}
+  else G.sel=new Set([k]);
+  G.focus=k;markCards();
+  if(G.sel.size>1)openBatch();else{G.scope="texture";G.surface=null;openItem(k,true)}
+}
+
+// ---------------------------------------------------------------- one texture
+let openSeq=0;
+async function openItem(key,go){
+  // Only the last texture asked for is shown: answers can come back out of
+  // order when textures are switched quickly, and an older one drawn last left
+  // the controls of one texture sending to another.
+  const seq=++openSeq,[src,tile]=key.split(":"),surface=G.surface;
+  const item=await api(`/api/item?src=${src}&tile=${tile}`);
+  const surf=surface?await api("/api/surface?key="+encodeURIComponent(surface)):null;
+  if(seq!==openSeq)return;
+  G.item=item;G.surf=surf;G.batch=null;
+  // the controls start from this texture's unsaved draft when it has one, not from the scan
+  const ed=item.emission_draft&&item.emission_draft.params?item.emission_draft:item;
+  G.emDraft={method:ed.method,params:structuredClone(ed.params)};
+  drawInsp();
+  if(go&&$("#gotoOnPick")?.checked!==false)gameGo(0);
+}
+// A texture picked by itself (a sprite or a model is picked by its tile): the
+// same search through both lists as for a surface, without the surface.
+async function openSurface(key,tex){
+  G.surface=key;G.scope=key?"surface":"texture";
+  const t=tex?parseInt(tex.slice(1)):null;
+  if(t==null){toast("no texture known for "+key);return}
+  let it=G.items.find(i=>i.tile===t);
+  if(!it&&G.src==="hrp"){G.src="classic";$$("#srcs button").forEach(x=>x.classList.toggle("on",x.dataset.src===G.src));await load();it=G.items.find(i=>i.tile===t)}
+  else if(!it){G.src="hrp";$$("#srcs button").forEach(x=>x.classList.toggle("on",x.dataset.src===G.src));await load();it=G.items.find(i=>i.tile===t)}
+  if(!it){toast(tex+" is not in either list");return}
+  G.sel=new Set([it.key]);G.focus=it.key;reveal(it);
+  await openItem(it.key,false);
+}
+// Puts a texture's card on screen: the list it is in (the one shown if it is
+// there, else "Emits now" / "Not emitting"), a search for it if it is past the
+// cards drawn, then scrolled to and marked.
+function reveal(it){
+  const card=()=>document.querySelector(`.card[data-k="${it.key}"]`);
+  if(!card()){
+    if(G.group==="surfaces"||!inGroup(it,G.group)){G.group=it.emits_now?"emits":"dark";drawLib();drawList()}
+    if(!card()){$("#q").value=it.material;drawLib();drawList()}
+  }
+  markCards();
+  card()?.scrollIntoView({block:"center",behavior:"smooth"});
+}
+function fieldsOf(){
+  // the values shown and where they come from, for the scope
+  const it=G.item,tr=it.real||{},td=it.draft||{};
+  const tex={...tr};for(const[k,v]of Object.entries(td)){if(v===null)delete tex[k];else tex[k]=v}
+  if(G.scope!=="surface"||!G.surf)return{get:k=>k in tex?tex[k]:undefined,src:k=>k in td?"draft":(k in tr?"saved":"default"),key:it.material};
+  const sr=G.surf.real||{},sd=G.surf.draft||{};
+  const s={...sr};for(const[k,v]of Object.entries(sd)){if(v===null)delete s[k];else s[k]=v}
+  return{get:k=>k in s?s[k]:(k in tex?tex[k]:undefined),src:k=>k in sd?"draft":(k in sr?"surf":(k in tex?"tex":"default")),key:G.surface};
+}
+function dirtyCount(prefix){const F=fieldsOf();const it=G.item;const d=(G.scope==="surface"&&G.surf)?(G.surf.draft||{}):(it.draft||{});return Object.keys(d).filter(k=>prefix(k)).length}
+function drawInsp(){
+  const it=G.item,F=fieldsOf();
+  const nSurf=it.surfaces.length;
+  const tabs=[["look","Look",k=>k.startsWith("ss.")&&!["ss.opacity","ss.thin_walled"].includes(k)],["light","Light",k=>["emissive","glow","emission_color","emissive_full"].includes(k)],["relief","Relief",k=>["displace","displace_detail","triplanar","randomtile"].includes(k)],["weather","Weather",k=>["ripples","puddles"].includes(k)],["more","More",k=>["lightpass","ss.opacity","ss.thin_walled"].includes(k)]];
+  const emDirty=it.emission_draft?1:0;
+  $("#insp").innerHTML=`
+  <div class="ih"><div class="t"><b class="mono">${it.material}</b><span class="sub">${esc(it.label)} · ${it.src==="hrp"?"High Resolution Pack":"Classic art"}</span></div>
+    <div class="sub">${it.used.length?"used in "+it.used.join(", "):"not in the levels played"}${nSurf?` · ${nSurf} surface${nSurf>1?"s":""} with their own settings`:""}</div>
+    <div class="scope"><div class="seg" id="scope"><button data-s="texture" class="${G.scope==="texture"?"on":""}">This texture</button><button data-s="surface" class="${G.scope==="surface"?"on":""}" ${G.surface?"":"disabled"}>${G.surface?"Only "+esc(G.surface):"One surface: pick it in the game"}</button></div>
+    ${nSurf?`<select class="search" id="surfpick" style="width:auto"><option value="">surfaces with own settings…</option>${it.surfaces.map(s=>`<option ${s===G.surface?"selected":""}>${esc(s)}</option>`).join("")}</select>`:""}</div></div>
+  <div class="tabs">${tabs.map(([t,l,p])=>{const n=dirtyCount(p)+(t==="light"?emDirty:0);return `<button data-t="${t}" class="${G.tab===t?"on":""}">${l}${n?` <i>${n}</i>`:""}</button>`}).join("")}</div>
+  <div class="body" id="ibody"></div>
+  <div class="foot"><span class="msg" id="msg"></span><button class="btn s" id="revertThis">Revert ${G.scope==="surface"?"this surface":it.material}</button><button class="btn s p" id="save2">Save</button></div>`;
+  $$("#scope button").forEach(b=>b.onclick=()=>{if(b.disabled)return;G.scope=b.dataset.s;openItem(it.key,false)});
+  $("#surfpick")&&($("#surfpick").onchange=ev=>{if(ev.target.value){G.surface=ev.target.value;G.scope="surface";openItem(it.key,false)}});
+  $$(".tabs button").forEach(b=>b.onclick=()=>{G.tab=b.dataset.t;drawInsp()});
+  $("#revertThis").onclick=async()=>{await post("/api/revert",{keys:[F.key]});await refreshAll()};
+  $("#save2").onclick=doSave;
+  ({look:drawLook,light:drawLight,relief:drawRelief,weather:drawWeather,more:drawMore})[G.tab]();
+}
+
+// one field row: k (field name), spec {lo,hi,step,comps,bool,color,log,def,label,note,off}
+function fieldRow(k,spec,F){
+  const v=F.get(k),src=F.src(k),val0=v===undefined?spec.def:v,val=spec.inv&&val0!=null?+(1-val0).toFixed(4):val0;
+  const mk={draft:"draft",saved:"saved",surf:"surf",tex:"tex",default:""}[src];
+  const title={draft:"changed here, not saved",saved:"saved setting",surf:"this surface's own setting",tex:"from the texture",default:"default"}[src];
+  let ctl;
+  if(spec.bool)ctl=`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="${k}" data-kind="bool" ${val?"checked":""}> <span class="sub">${val?"on":"off"}</span></label><span></span>`;
+  else if(spec.comps===3&&spec.color){const hex="#"+val.map(x=>Math.round(Math.max(0,Math.min(1,x))*255).toString(16).padStart(2,"0")).join("");
+    ctl=`<input type="color" data-f="${k}" data-kind="color" value="${hex}"><span class="vec">${val.map((x,i)=>`<input class="num" data-f="${k}" data-kind="vec" data-i="${i}" value="${+(+x).toFixed(3)}">`).join("")}</span>`}
+  else if(spec.comps===3)ctl=`<span class="vec" style="grid-column:span 2">${val.map((x,i)=>`<input class="num" data-f="${k}" data-kind="vec" data-i="${i}" value="${+(+x).toFixed(3)}">`).join("")}</span>`;
+  else{const pos=spec.log?(val>0?Math.log10(val):spec.lo):val;
+    ctl=`<input type="range" data-f="${k}" data-kind="${spec.log?"log":"lin"}" ${spec.inv?'data-inv="1"':""} min="${spec.lo}" max="${spec.hi}" step="${spec.step||0.001}" value="${pos}"><input class="num" data-f="${k}" data-kind="num" ${spec.inv?'data-inv="1"':""} value="${v===undefined&&spec.def==null?"":+(+val).toFixed(4)}" placeholder="${spec.ph||""}">`}
+  return `<div class="f ${src==="default"?"def":""} ${spec.off?"off":""}" title="${esc(spec.note||"")}"><span class="mk ${mk}" title="${title}"></span><span class="lab">${esc(spec.label||k)}</span>${ctl}<span class="rs" data-reset="${k}" title="back to ${src==="draft"?"what is saved":"default"}">${src!=="default"&&src!=="tex"?"↺":""}</span></div>`;
+}
+function bind(F){
+  const send=(f,v,live)=>setField(F.key,f,v,live);
+  $$("#ibody [data-f]").forEach(el=>{
+    const f=el.dataset.f,kind=el.dataset.kind;
+    if(kind==="lin"||kind==="log"){
+      el.onpointerdown=()=>{G.gesture=f+":"+Date.now()};
+      el.oninput=()=>{const v=kind==="log"?+Math.pow(10,+el.value).toPrecision(3):+el.value;el.nextElementSibling.value=v;send(f,el.dataset.inv?+(1-v).toFixed(4):v,true)};
+      el.onchange=()=>{G.gesture=null};
+    }else if(kind==="num"){el.onchange=()=>{const t=el.value.trim();send(f,t===""?null:(el.dataset.inv?+(1-t).toFixed(4):+t),false)}}
+    else if(kind==="bool"){el.onchange=()=>send(f,el.checked?1:0,false)}
+    else if(kind==="color"){el.onpointerdown=()=>{G.gesture=f+":"+Date.now()};el.oninput=()=>{const h=el.value;send(f,[1,3,5].map(i=>+(parseInt(h.slice(i,i+2),16)/255).toFixed(3)),true)}}
+    else if(kind==="vec"){el.onchange=()=>{const cur=[...$$(`#ibody [data-f="${f}"][data-kind="vec"]`)].map(x=>+x.value);send(f,cur,false)}}
+  });
+  $$("#ibody [data-reset]").forEach(el=>el.onclick=async()=>{const f=el.dataset.reset;
+    if(F.src(f)==="draft")await post("/api/revert",{keys:[F.key],fields:[f]});else await post("/api/set",{keys:[F.key],fields:{[f]:null}});
+    await refreshAll()});
+}
+let sendTimer=null,pending=null;
+function setField(key,f,v,live){
+  // live drags: throttled to ~8 updates a second, one undo step per drag
+  const next={keys:G.batch?G.batch.keys:[key],fields:{[f]:v},gesture:live?G.gesture:null,mode:G.batch?G.batch.mode:"set"};
+  // a drag still waiting to be sent belongs to what it was made on: send it now, not merged into this one
+  if(pending&&(JSON.stringify(pending.keys)!==JSON.stringify(next.keys)||Object.keys(pending.fields)[0]!==f))post("/api/set",pending).then(applyState);
+  pending=next;
+  if(live&&sendTimer)return;
+  const go=async()=>{const p=pending;pending=null;sendTimer=null;if(!p)return;const r=await post("/api/set",p);applyState(r);
+    if(!live){await refreshAll()}else{sendTimer=setTimeout(go,120)}};
+  if(live)sendTimer=setTimeout(go,120);else go();
+}
+async function refreshAll(){
+  if(G.batch){openBatch();}else if(G.item){const k=G.item.key;await openItem(k,false)}
+  const st=await api("/api/state");applyState(st);
+  G.items=await api("/api/list?src="+G.src);G.surfaces=await api("/api/surfaces");drawLib();
+  const sc=$("#list").scrollTop;drawList();$("#list").scrollTop=sc;
+}
+function applyState(st){
+  if(!st||st.dirty===undefined)return;G.state=st;
+  $("#dirtyText").textContent=st.dirty?st.dirty+" unsaved":"saved";$("#dirty").classList.toggle("dirty",st.dirty>0);
+  $("#undo").disabled=!st.undo;$("#redo").disabled=!st.redo;
+  if(st.game&&$("#msg"))$("#msg").textContent=st.game;
+}
+
+// ---------------------------------------------------------------- tabs
+function ssSpec(p){return{lo:p.lo,hi:p.hi,step:(p.hi-p.lo)>50?1:0.001,comps:p.comps,bool:p.bool,color:p.key.includes("color"),def:p.default,label:p.key,note:p.note+(p.kind==="StoredOnly"?"\n(stored, not rendered yet)":""),off:p.kind==="StoredOnly"}}
+// The four values that decide a reflection, in a renderer user's words.
+const REFL=["specular","specular_roughness","fresnel","specular_IOR"];
+function fresnelDielectric(c,n){const s2=(1-c*c)/(n*n);if(s2>=1)return 1;const t=Math.sqrt(1-s2),rs=(c-n*t)/(c+n*t),rp=(n*c-t)/(n*c+t);return .5*(rs*rs+rp*rp)}
+function reflectionSection(F){
+  const sp=k=>G.schema.ss.find(p=>p.key===k);
+  const num=(k,d)=>{const v=F.get("ss."+k);return v===undefined?d:+v};
+  const r=num("specular",0),rough=num("specular_roughness",1),fr=num("fresnel",1)>0.5,ior=num("specular_IOR",1.5);
+  const head=r*(fr?fresnelDielectric(1,ior):1),edge=r*(fr?fresnelDielectric(.1,ior):1),gloss=1-rough;
+  const read=r<=0?"no reflection":`reflects ${(head*100).toFixed(head<.1?1:0)}% head-on, ${(edge*100).toFixed(0)}% at a grazing angle${gloss>=.99?", mirror-sharp":gloss<.4?", very blurred":""}`;
+  return `<div class="sec"><div class="sh"><b>Reflection</b><span></span></div>
+    ${fieldRow("ss.specular",{...ssSpec(sp("specular")),label:"Reflection",note:"how much it reflects: 0 none, 1 all that Fresnel allows (all of it with Fresnel off)"},F)}
+    ${fieldRow("ss.specular_roughness",{...ssSpec(sp("specular_roughness")),label:"Glossiness",inv:true,def:1,note:"1 = mirror-sharp, lower blurs the reflection (roughness = 1 - glossiness)"},F)}
+    ${fieldRow("ss.fresnel",{...ssSpec(sp("fresnel")),label:"Fresnel"},F)}
+    ${fr?fieldRow("ss.specular_IOR",{...ssSpec(sp("specular_IOR")),label:"IOR",lo:1,hi:3,note:"water 1.33, plastic 1.46, glass 1.5, diamond 2.42"},F):""}
+    <div class="readout">${read}${num("metalness",0)>0.01?" · metalness "+num("metalness",0).toFixed(2)+" (Advanced): the reflection takes the texture's colour":""}</div></div>`;
+}
+function presetSwatch(p){
+  const f=p.fields,metal=(f["ss.metalness"]||0)>0.5,b=f["ss.base_color"]||[1,1,1];
+  let c=metal&&!f["ss.base_color"]?[.62,.62,.62]:b.map(x=>metal?x:.55*x);
+  if((f["ss.transmission"]||0)>0.5)c=[.45,.62,.72];
+  if(f.emissive>0)c=[1,.85,.45];
+  if(p.group==="Wood")c=[c[0]*1.25,c[1]*.85,c[2]*.5];
+  const rough=f["ss.specular_roughness"]??1,spot=Math.max(2,4+rough*30);
+  const rgb=`rgb(${c.map(x=>Math.round(Math.min(1,x)*255)).join(",")})`;
+  return `radial-gradient(circle at 35% 30%,rgba(255,255,255,${(.25+.6*(1-rough)).toFixed(2)}) 0,transparent ${spot}%),${rgb}`;
+}
+function presetLibrary(single){
+  const ps=G.schema.presets,q=(G.presetQ||"").toLowerCase();
+  const groups=[...new Set(ps.map(p=>p.group))];
+  if(!G.presetGroup||!groups.includes(G.presetGroup))G.presetGroup=groups[0];
+  const list=q?ps.filter(p=>(p.group+" "+p.name+" "+p.note).toLowerCase().includes(q)):ps.filter(p=>p.group===G.presetGroup);
+  return `<div class="sec"><div class="sh"><b>Presets</b><span>a whole surface; only the Lights change emission</span></div><div class="plib">
+    <input class="search" id="presetQ" placeholder="search presets: chrome, glass, oak..." value="${esc(G.presetQ||"")}">
+    <div class="cats">${groups.map(g=>`<button data-pg="${esc(g)}" class="${!q&&g===G.presetGroup?"on":""}">${esc(g)}</button>`).join("")}</div>
+    <div class="tiles">${list.map(p=>`<button class="tile" data-preset="${esc(p.name)}" title="${esc(p.values)}"><i style="background:${presetSwatch(p)}"></i><span>${esc(p.name)}${p.note?`<small>${esc(p.note)}</small>`:""}</span></button>`).join("")||'<span class="sub">nothing matches</span>'}</div>
+    ${single?'<div style="margin-top:8px"><button class="btn s" id="savePreset">Save current as preset…</button> <span class="sub">goes under “Mine”, rtx/presets.txt; the game\'s editor offers it too</span></div>':""}
+  </div></div>`;
+}
+function bindPresets(redraw){
+  $$("[data-preset]").forEach(b=>b.onclick=()=>applyPreset(b.dataset.preset));
+  $$("[data-pg]").forEach(b=>b.onclick=()=>{G.presetGroup=b.dataset.pg;G.presetQ="";redraw()});
+  const q=$("#presetQ");if(q){q.oninput=()=>{G.presetQ=q.value;const pos=q.selectionStart;redraw();const n=$("#presetQ");n.focus();n.setSelectionRange(pos,pos)}}
+  const sv=$("#savePreset");if(sv)sv.onclick=async()=>{const name=prompt("Name of the preset:");if(!name)return;
+    const r=await post("/api/save_preset",{name,key:fieldsOf().key});if(r.presets){G.schema.presets=r.presets;G.presetGroup="Mine";toast("saved preset "+name);redraw()}};
+}
+function drawLook(){
+  const F=fieldsOf(),S=G.schema.ss.filter(p=>p.kind!=="Emission"&&p.group!=="Geometry"&&!REFL.includes(p.key));
+  const groups=[...new Set(S.map(p=>p.group))];
+  let h=reflectionSection(F)+presetLibrary(true)+why(F);
+  const adv=G.open.Advanced??false,advSet=S.filter(p=>F.src("ss."+p.key)!=="default").length;
+  h+=`<div class="sec"><div class="sh" data-adv="1"><b>${adv?"▾":"▸"} Advanced (Standard Surface)</b><span>${advSet?advSet+" set":"metalness, coat, sheen, transmission…"}</span></div></div>`;
+  if(adv)groups.forEach(g=>{
+    const ps=S.filter(p=>p.group===g),set=ps.filter(p=>F.src("ss."+p.key)!=="default"),dr=ps.filter(p=>F.src("ss."+p.key)==="draft").length;
+    const open=G.open[g]??(set.length>0||g==="Base");
+    h+=`<div class="sec"><div class="sh" data-g="${g}"><b>${open?"▾":"▸"} ${g}</b><span class="${dr?"c":""}">${dr?dr+" unsaved":set.length?set.length+" set":"default"}</span></div>`;
+    if(open)h+=ps.map(p=>fieldRow("ss."+p.key,ssSpec(p),F)).join("");
+    h+="</div>";
+  });
+  $("#ibody").innerHTML=h;
+  $$("#ibody .sh[data-g]").forEach(e=>e.onclick=()=>{const g=e.dataset.g;G.open[g]=!(G.open[g]??(e.textContent.includes("set")||e.textContent.includes("unsaved")||g==="Base"));drawLook()});
+  $$("#ibody .sh[data-adv]").forEach(e=>e.onclick=()=>{G.open.Advanced=!adv;drawLook()});
+  bindPresets(drawLook);
+  bind(F);
+}
+function why(F){
+  const it=G.item,rows=[];
+  const has=o=>o&&Object.keys(o).length;
+  if(G.scope==="surface"&&G.surf&&has(G.surf.real))rows.push(`this surface's own settings (${Object.keys(G.surf.real).length}): what it sets of the surface or the emission replaces the texture's; the rest follows the texture`);
+  if(has(it.real))rows.push(`the texture's settings in materials.txt: ${Object.keys(it.real).map(k=>k.replace("ss.","")).join(", ")}`);
+  if(it.surfaces.length&&G.scope!=="surface")rows.push(`${it.surfaces.length} surface(s) have their own settings: these reach them except where they set their own surface or emission`);
+  if(!rows.length)rows.push("nothing set: the renderer's defaults (base 1, specular 0, rough 1: a matte surface)");
+  return `<div class="sec"><div class="sh"><b>Why it looks like this</b><span></span></div><ul class="why">${rows.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></div>`;
+}
+async function applyPreset(name){
+  const p=G.schema.presets.find(x=>x.name===name),fields={};
+  // the whole surface, as the game's editor applies it: every surface value back to default first.
+  // Emission is left alone unless the preset sets it (the Lights).
+  G.schema.ss.filter(x=>x.kind!=="Emission").forEach(x=>fields["ss."+x.key]=null);
+  fields.puddles=null;
+  Object.assign(fields,p.fields);
+  const r=await post("/api/set",{keys:G.batch?G.batch.keys:[fieldsOf().key],fields});applyState(r);toast(name+" applied");await refreshAll();
+}
+function drawLight(){
+  const it=G.item,F=fieldsOf(),d=G.emDraft,p=d.params;
+  const texOnly=G.scope==="surface"?`<div class="help">The emission pattern belongs to the texture: changing it here changes every surface using ${esc(it.material)}. The strength below is for this surface only.</div>`:"";
+  // Two questions: does the whole texture emit, or only parts of it - and for parts, where the mask comes from.
+  const methods=[["full","Whole texture",true],["glow","Parts: pack's glow map",it.has_glow],["detect","Parts: detect bright areas",true],["none","Nothing",true]];
+  const now=(G.items.find(i=>i.key===it.key)||{}).emits_how;
+  const what={full:"Every pixel of the texture emits: no emission texture is made.",glow:"Only the lit parts emit: the pack's glow map is the emission texture.",
+    detect:"Only the lit parts emit: an emission texture is made from the bright areas found below (tune them, click patches, Shift+drag a box).",none:"The texture gives no light."}[d.method];
+  let h=`<div class="sec"><div class="sh"><b>What gives off light</b><span>${it.emission_draft?'<span class="c">unsaved</span>':esc(it.status)}</span></div>${texOnly}
+    <div class="help">In the game now: ${now?esc(now):"no light"}${it.live?" · emission texture "+esc(it.material.slice(1))+".png saved":""}</div>
+    <div style="padding:2px 14px 6px"><div class="seg" id="meth">${methods.map(([m,l,ok])=>`<button data-m="${m}" ${ok?"":"disabled"} class="${d.method===m?"on":""}">${l}</button>`).join("")}</div></div>
+    <div class="help">${what}</div>
+    <div style="padding:0 14px" class="row"><div class="seg" id="vt"><button data-v="o">Overlay</button><button data-v="e">Emission</button><button data-v="d">Texture</button></div><span class="sub">click a patch to drop it · Ctrl: keep only · Alt: keep a colour · Shift+drag: only inside a box</span></div>
+    <div class="view" id="view" style="position:relative"><img id="big" src="${imgUrl(G.imgView)}" draggable="false"><div id="boxr" style="position:absolute;border:1.5px dashed var(--accent,#f60);pointer-events:none;display:none"></div><div class="hint" id="hint"></div></div>`;
+  if(d.method==="detect")h+=[["threshold","above the texture by",.02,.9,.01],["colour","colour sensitivity",.1,1,.01],["min_patch","smallest patch",1,200,1],["grow","grow / shrink",-4,6,1]].map(([k,l,lo,hi,st])=>
+    `<div class="f"><span class="mk"></span><span class="lab">${l}</span><input type="range" data-p="${k}" min="${lo}" max="${hi}" step="${st}" value="${p[k]}"><input class="num" data-pn="${k}" value="${p[k]}"><span></span></div>`).join("")+
+    (p.hue!=null?`<div class="help">keeping one colour: hue ${Math.round(p.hue)}° <button class="btn s" id="clearhue">clear</button></div>`:"");
+  if(p.box)h+=`<div class="help">light only inside the box you drew <button class="btn s" id="clearbox">clear box</button></div>`;
+  if(p.removed.length||p.kept_only.length)h+=`<div class="help">${p.kept_only.length?"keeping only "+p.kept_only.map(x=>"#"+x).join(", ")+" · ":""}${p.removed.length?"dropped "+p.removed.map(x=>"#"+x).join(", ")+" · ":""}<button class="btn s" id="clearpatches">restore all</button></div>`;
+  h+=`<div class="help"><b>Review:</b> <button class="btn s" data-st="accepted">Accept <kbd>A</kbd></button> <button class="btn s" data-st="full">Whole surface <kbd>W</kbd></button> <button class="btn s" data-st="rejected">Reject <kbd>R</kbd></button> <button class="btn s" data-st="pending">Reset <kbd>U</kbd></button> · saved with everything else</div></div>`;
+  h+=`<div class="sec"><div class="sh"><b>Strength</b><span></span></div>
+    ${fieldRow("emissive",{lo:-4,hi:4.5,step:0.01,log:true,def:null,ph:"1",label:"light it throws",note:"how much light reaches the room (emissive)"},F)}
+    ${fieldRow("glow",{lo:-4,hi:4.5,step:0.01,log:true,def:null,ph:"= light",label:"how bright it looks",note:"brightness of the surface itself to the camera"},F)}
+    ${fieldRow("emission_color",{comps:3,color:true,def:[1,1,1],label:"emission colour",note:"tints the light"},F)}
+    ${fieldRow("emissive_full",{bool:true,def:0,label:"whole surface",note:"every pixel emits, ignoring the mask"},F)}</div>`;
+  $("#ibody").innerHTML=h;
+  $$("#vt button").forEach(b=>{b.classList.toggle("on",b.dataset.v===G.imgView);b.onclick=()=>{G.imgView=b.dataset.v;$$("#vt button").forEach(x=>x.classList.toggle("on",x===b));$("#big").src=imgUrl(G.imgView)}});
+  $$("#meth button").forEach(b=>b.onclick=()=>{if(b.disabled)return;d.method=b.dataset.m;sendEmission({method:d.method,params:d.params});drawLight()});
+  $$("[data-p]").forEach(r=>{r.onpointerdown=()=>{G.gesture="em:"+Date.now()};r.oninput=()=>{p[r.dataset.p]=+r.value;$(`[data-pn="${r.dataset.p}"]`).value=r.value;emLive()}});
+  $$("[data-pn]").forEach(n=>n.onchange=()=>{p[n.dataset.pn]=+n.value;drawLight();emLive(true)});
+  $("#clearhue")&&($("#clearhue").onclick=()=>{p.hue=null;drawLight();emLive(true)});
+  $("#clearbox")&&($("#clearbox").onclick=()=>{p.box=null;drawLight();emLive(true)});
+  $("#clearpatches")&&($("#clearpatches").onclick=()=>{p.removed=[];p.kept_only=[];drawLight();emLive(true)});
+  $$("[data-st]").forEach(b=>b.onclick=()=>decide(b.dataset.st));
+  const view=$("#view"),big=$("#big"),boxr=$("#boxr");
+  // Shift+drag: a box outside which nothing emits (a sign's frame, a panel's edge)
+  let drag=null;
+  const rel=ev=>{const r=big.getBoundingClientRect();return [Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height))]};
+  const showBox=(a,b)=>{const r=big.getBoundingClientRect(),v=view.getBoundingClientRect();boxr.style.display="block";
+    boxr.style.left=(r.left-v.left+Math.min(a[0],b[0])*r.width)+"px";boxr.style.top=(r.top-v.top+Math.min(a[1],b[1])*r.height)+"px";
+    boxr.style.width=Math.abs(b[0]-a[0])*r.width+"px";boxr.style.height=Math.abs(b[1]-a[1])*r.height+"px"};
+  big.onload=()=>{if(p.box&&!drag)showBox([p.box[0],p.box[1]],[p.box[2],p.box[3]])};
+  view.onpointerdown=ev=>{if(!ev.shiftKey||(d.method!=="detect"&&d.method!=="glow"))return;ev.preventDefault();drag={a:rel(ev)};view.setPointerCapture(ev.pointerId)};
+  view.onpointermove=ev=>{if(drag){drag.b=rel(ev);showBox(drag.a,drag.b)}};
+  view.onpointerup=ev=>{if(!drag)return;const a=drag.a,b=drag.b||a;drag=null;view._dragged=true;
+    if(Math.abs(b[0]-a[0])<0.02||Math.abs(b[1]-a[1])<0.02){boxr.style.display="none";return}
+    G.gesture="em:"+Date.now();p.box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])].map(x=>+x.toFixed(4));drawLight();emLive(true)};
+  view.onclick=async ev=>{
+    if(view._dragged){view._dragged=false;return}
+    if(d.method!=="detect"&&d.method!=="glow")return;
+    const r=big.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*big.naturalWidth,y=(ev.clientY-r.top)/r.height*big.naturalHeight;
+    if(ev.altKey&&d.method==="detect"){const c=await api(`/api/pick?src=${it.src}&tile=${it.tile}&x=${x}&y=${y}&size=512`);p.hue=c.hue;drawLight();emLive(true);return}
+    const pr=await api(`/api/patch?src=${it.src}&tile=${it.tile}&x=${x}&y=${y}&size=512&method=${d.method}&params=${encodeURIComponent(JSON.stringify(p))}`);
+    if(!pr.patch){$("#hint").textContent="no patch there";return}
+    if(ev.ctrlKey)p.kept_only=p.kept_only.includes(pr.patch)?p.kept_only.filter(x=>x!==pr.patch):[...p.kept_only,pr.patch];
+    else p.removed=p.removed.includes(pr.patch)?p.removed.filter(x=>x!==pr.patch):[...p.removed,pr.patch];
+    drawLight();emLive(true);
+  };
+  bind(F);
+}
+function imgUrl(kind){const it=G.item,d=G.emDraft;return `/img/${it.src}/${it.tile}_${kind}.png?size=512&method=${d.method}&params=${encodeURIComponent(JSON.stringify(d.params))}&t=${Date.now()}`}
+let emTimer=null;
+// The texture and settings are taken when the change is made: sent 200 ms
+// later they went to whatever texture was open by then.
+function emLive(now){
+  const key=G.item.key,b={method:G.emDraft.method,params:structuredClone(G.emDraft.params)};
+  clearTimeout(emTimer);emTimer=setTimeout(()=>{if(G.item&&G.item.key===key&&$("#big"))$("#big").src=imgUrl(G.imgView);sendEmission(b,key)},now?0:200)}
+async function sendEmission(b,key){key=key||G.item.key;const r=await post("/api/emission",{keys:[key],gesture:G.gesture,...b});applyState(r);if(G.item&&G.item.key===key)G.item.emission_draft=true}
+async function decide(st){
+  const keys=G.batch?G.batch.items.map(i=>i.key):[G.item.key];
+  const b={keys,status:st};if(!G.batch)Object.assign(b,{method:G.emDraft.method,params:G.emDraft.params});
+  const r=await post("/api/emission",b);applyState(r);
+  toast((keys.length>1?keys.length+" textures: ":"")+(st==="pending"?"reset":st)+" (saved with everything else)");
+  const next=!G.batch&&st!=="pending"?G.view[G.view.findIndex(i=>i.key===G.item.key)+1]:null;
+  await refreshAll();
+  if(next){G.sel=new Set([next.key]);G.focus=next.key;markCards();openItem(next.key,true)}
+}
+function drawRelief(){
+  const F=fieldsOf();
+  $("#ibody").innerHTML=`<div class="sec"><div class="sh"><b>Relief</b><span></span></div>
+    ${fieldRow("displace",{lo:0,hi:32,step:0.1,def:null,ph:"0",label:"displacement (units)",note:"how deep the relief is carved / raised; 0 = flat"},F)}
+    ${fieldRow("displace_detail",{lo:0,hi:16,step:0.5,def:0,ph:"global",label:"detail (units)",note:"triangle size; 0 = the global setting. Small = many triangles"},F)}
+    <div class="help" id="cost"></div>
+    ${fieldRow("triplanar",{lo:0,hi:8,step:0.125,def:null,ph:"off",label:"tri-planar scale",note:"0 / empty = off"},F)}
+    ${fieldRow("randomtile",{bool:true,def:0,label:"random tiling",note:"no visible repeat"},F)}</div>`;
+  const det=F.get("displace_detail")||6,amt=F.get("displace")||0;
+  $("#cost").innerHTML=amt?`Each wall square metre (~64×64 units) becomes about ${Math.round(2*(64/det)**2).toLocaleString()} triangles${det<4?' · <span style="color:var(--draft)">small detail: this multiplies the triangles fast</span>':""}`:"";
+  bind(F);
+}
+function drawWeather(){const F=fieldsOf();$("#ibody").innerHTML=`<div class="sec"><div class="sh"><b>Rain</b><span></span></div>
+  ${fieldRow("ripples",{lo:0,hi:1,step:0.01,def:null,ph:"0",label:"rain ripples",note:"rings from rain drops"},F)}
+  ${fieldRow("puddles",{lo:0,hi:1,step:0.01,def:null,ph:"0",label:"puddles",note:"water in the low parts"},F)}</div>`;bind(F)}
+function drawMore(){const F=fieldsOf(),op=G.schema.ss.find(p=>p.key==="opacity"),tw=G.schema.ss.find(p=>p.key==="thin_walled");
+  $("#ibody").innerHTML=`<div class="sec"><div class="sh"><b>More</b><span></span></div>
+  ${fieldRow("lightpass",{bool:true,def:0,label:"lets light through",note:"window / grate: light passes"},F)}
+  ${fieldRow("ss.opacity",{...ssSpec(op),color:true},F)}${fieldRow("ss.thin_walled",ssSpec(tw),F)}</div>`;bind(F)}
+
+// ---------------------------------------------------------------- several at once
+async function openBatch(){
+  const items=G.view.filter(i=>G.sel.has(i.key));if(items.length<2)return;
+  const mode=G.batch?.mode||"set";
+  G.batch={items,keys:items.map(i=>i.material),mode};
+  G.item=null;
+  $("#insp").innerHTML=`<div class="ih"><div class="t"><b>${items.length} textures</b><span class="sub">batch edit</span></div>
+    <div class="sub">${items.filter(i=>i.emits_now).length} emit · ${items.filter(i=>i.edited).length} edited · ${items.filter(i=>i.dirty).length} unsaved</div>
+    <div class="scope"><span class="sub">numbers:</span><div class="seg" id="bmode"><button data-m="set" class="${mode==="set"?"on":""}">set to</button><button data-m="mul" class="${mode==="mul"?"on":""}">multiply by</button></div></div></div>
+    <div class="tabs"><button class="on">Look, light, relief</button></div>
+    <div class="body" id="ibody"></div><div class="foot"><span class="msg" id="msg">A field you change is set on all of them; the rest keep their own.</span><button class="btn s" id="save2">Save</button></div>`;
+  $$("#bmode button").forEach(b=>b.onclick=()=>{G.batch.mode=b.dataset.m;openBatch()});
+  $("#save2").onclick=doSave;
+  const F={get:()=>undefined,src:()=>"default",key:null};
+  const S=G.schema.ss.filter(p=>p.kind!=="Emission"&&p.comps===1);
+  $("#ibody").innerHTML=`${presetLibrary(false)}
+    <div class="sec"><div class="sh"><b>Strength</b><span></span></div>
+    ${fieldRow("emissive",{lo:-4,hi:4.5,step:0.01,log:true,def:null,ph:"each its own",label:"light it throws"},F)}${fieldRow("glow",{lo:-4,hi:4.5,step:0.01,log:true,def:null,ph:"each its own",label:"how bright it looks"},F)}
+    <div class="help">Emission review: <button class="btn s" data-st="accepted">Accept all</button> <button class="btn s" data-st="full">Whole surface</button> <button class="btn s" data-st="rejected">Reject all</button> <button class="btn s" data-st="pending">Reset</button></div></div>
+    <div class="sec"><div class="sh"><b>Surface</b><span>empty = each its own</span></div>${S.map(p=>fieldRow("ss."+p.key,{...ssSpec(p),def:null,ph:"—"},F)).join("")}</div>
+    <div class="sec"><div class="sh"><b>Relief and rain</b><span></span></div>${fieldRow("displace",{lo:0,hi:32,step:.1,def:null,ph:"—",label:"displacement"},F)}${fieldRow("ripples",{lo:0,hi:1,step:.01,def:null,ph:"—",label:"rain ripples"},F)}${fieldRow("puddles",{lo:0,hi:1,step:.01,def:null,ph:"—",label:"puddles"},F)}</div>`;
+  bindPresets(openBatch);
+  $$("[data-st]").forEach(b=>b.onclick=()=>decide(b.dataset.st));
+  bind(F);
+}
+
+// ---------------------------------------------------------------- the review game
+async function gameGo(step){
+  if(!G.item)return;
+  $("#gtext").textContent="moving…";
+  const r=await post("/api/goto",{material:G.item.material,step});
+  $("#gtext").textContent=r.ok?`${r.level} · ${r.where} · ${r.index+1} of ${r.count}`:(r.message||"no place");
+  $("#gpill").classList.toggle("live",!!r.ok);
+}
+async function pollGame(){
+  if(!$("#followGame").checked)return;
+  const s=await api("/api/game_selection").catch(()=>null);
+  if(!s||s.error){$("#gpill").classList.remove("live");return}
+  $("#gpill").classList.add("live");
+  if(s.game_edits)toast("edits from the in-game editor were saved to materials.txt");
+  const top=(s.selected||[])[0];
+  const sig=top?top.key+"|"+top.texture:null;
+  if(sig&&sig!==G.gameSel){
+    G.gameSel=sig;
+    if(top.key&&top.key.startsWith("@")){await openSurface(top.key,top.texture);toast("picked in the game: "+top.key)}
+    else if(top.texture&&top.texture.startsWith("#")){await openSurface(null,top.texture);toast("picked in the game: "+top.texture)}
+    else toast("picked in the game: "+(top.key||"?")+" - not a texture this editor knows");
+  }else if(!sig)G.gameSel=null;
+}
+
+// ---------------------------------------------------------------- save, undo, changes
+async function doSave(){const r=await post("/api/save",{});applyState(r);toast(r.message||"saved");await refreshAll()}
+async function undo(redo){const r=await post(redo?"/api/redo":"/api/undo",{});applyState(r);await refreshAll()}
+function drawer(){
+  const d=$("#drawer");if(d.classList.contains("on")){d.classList.remove("on");return}
+  const ch=G.state.changes||[];
+  d.innerHTML=`<div class="row" style="padding:10px"><b>${ch.length} unsaved change${ch.length==1?"":"s"}</b><span><button class="btn s" id="dsave">Save all</button> <button class="btn s" id="drev">Revert all</button></span></div>
+   <table>${ch.map(c=>`<tr><td>${esc(c.key)}</td><td>${esc(c.field.replace("ss.",""))}</td><td>${esc(JSON.stringify(c.from))} → ${esc(JSON.stringify(c.to))}</td><td><span class="rs" data-k="${esc(c.key)}" data-f="${esc(c.field)}">↺</span></td></tr>`).join("")}</table>`;
+  d.classList.add("on");
+  $("#dsave").onclick=async()=>{d.classList.remove("on");await doSave()};
+  $("#drev").onclick=async()=>{d.classList.remove("on");applyState(await post("/api/revert",{}));await refreshAll()};
+  $$("#drawer [data-k]").forEach(e=>e.onclick=async()=>{const f=e.dataset.f;await post("/api/revert",f.startsWith("emission")?{keys:[e.dataset.k]}:{keys:[e.dataset.k],fields:[f]});d.classList.remove("on");await refreshAll()});
+}
+
+// ---------------------------------------------------------------- keys and start
+document.addEventListener("keydown",ev=>{
+  const k=ev.key.toLowerCase();
+  if((ev.ctrlKey||ev.metaKey)&&k==="s"){ev.preventDefault();doSave();return}
+  if((ev.ctrlKey||ev.metaKey)&&k==="z"){ev.preventDefault();undo(ev.shiftKey);return}
+  if(ev.target.matches("input,textarea,select"))return;
+  if((ev.ctrlKey||ev.metaKey)&&k==="a"){ev.preventDefault();selectAll();return}
+  if(k==="/"){ev.preventDefault();$("#q").focus();return}
+  if(k==="n"||k==="p"){gameGo(k==="n"?1:-1);return}
+  if(k==="j"||k==="k"){const v=G.view||[];const i=v.findIndex(x=>x.key===G.focus),n=v[Math.max(0,Math.min(v.length-1,i+(k==="j"?1:-1)))];if(n){pick(n.key);document.querySelector(`.card[data-k="${n.key}"]`)?.scrollIntoView({block:"nearest"})}return}
+  if("12345".includes(k)&&G.item){G.tab=["look","light","relief","weather","more"]["12345".indexOf(k)];drawInsp();return}
+  if(k==="t"&&G.item&&G.surface){G.scope=G.scope==="texture"?"surface":"texture";openItem(G.item.key,false);return}
+  const st={a:"accepted",w:"full",r:"rejected",u:"pending"}[k];if(st&&(G.item||G.batch)&&(G.tab==="light"||G.batch)){decide(st)}
+});
+$$("#srcs button").forEach(b=>b.onclick=()=>{G.src=b.dataset.src;$$("#srcs button").forEach(x=>x.classList.toggle("on",x===b));G.sel.clear();load()});
+$("#q").addEventListener("input",()=>{drawLib();drawList()});
+$("#gprev").onclick=()=>gameGo(-1);$("#gnext").onclick=()=>gameGo(1);
+$("#save").onclick=doSave;$("#revertAll").onclick=async()=>{applyState(await post("/api/revert",{}));await refreshAll()};
+$("#undo").onclick=()=>undo(false);$("#redo").onclick=()=>undo(true);$("#dirty").onclick=drawer;
+(async()=>{G.schema=await api("/api/schema");await load();applyState(await api("/api/state"));setInterval(pollGame,800)})();
+</script>
+</body>
+</html>
