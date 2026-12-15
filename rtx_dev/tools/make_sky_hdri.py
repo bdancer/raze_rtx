@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-ROOT = Path(__file__).resolve().parents[3]  # the workspace: raze/, build/, gamedata/
+ROOT = Path(__file__).resolve().parents[2]  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 RTX_DIR = ROOT / "build" / "Release" / "rtx"
 SRC = RTX_DIR / "sky_dump.ppm"
 OUT_PFM = RTX_DIR / "sky.pfm"
@@ -58,7 +58,7 @@ def main():
     print(f"sky strip: {img.width}x{img.height}")
 
     # AI upscale via Real-ESRGAN when available; lanczos otherwise.
-    esrgan = ROOT / "raze" / "rtx_dev" / "tools" / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
+    esrgan = ROOT / "rtx_dev" / "tools" / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
     if esrgan.exists():
         src_png = RTX_DIR / "sky_dump_in.png"
         dst_png = RTX_DIR / "sky_dump_4x.png"

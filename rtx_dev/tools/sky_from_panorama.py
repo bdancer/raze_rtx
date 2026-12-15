@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[3]  # the workspace: raze/, build/, gamedata/
+ROOT = Path(__file__).resolve().parents[2]  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 RTX_DIR = ROOT / "build" / "Release" / "rtx"
 OUT_W, OUT_H = 4096, 2048
 ZENITH_FACTOR = 0.06        # how dark straight up goes, relative to the skyline

@@ -11,3 +11,6 @@ raze-crash.log
 /rtx_dev/tools/realesrgan/
 /rtx_dev/tools/*.zip
 __pycache__/
+/sdk/
+/gamedata/
+/selftest_out*/

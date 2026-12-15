@@ -11,7 +11,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 outdir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "selftest_out")
 os.makedirs(outdir, exist_ok=True)
 

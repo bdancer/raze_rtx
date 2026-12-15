@@ -15,7 +15,7 @@ import os
 import shlex
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 RTX = os.path.join(ROOT, "build", "Release", "rtx")
 CMD = os.path.join(RTX, "command.txt")
 STATE = os.path.join(RTX, "state.json")

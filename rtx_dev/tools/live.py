@@ -18,7 +18,7 @@ import time
 import numpy as np
 from PIL import Image
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 CMD = os.path.join(ROOT, "build", "Release", "rtx", "command.txt")
 STATE = os.path.join(ROOT, "build", "Release", "rtx", "state.json")
 OUT = os.path.join(ROOT, "selftest_out")

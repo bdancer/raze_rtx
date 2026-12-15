@@ -43,7 +43,7 @@ MATERIALS = es.MATERIALS
 LIVE = es.LIVE
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "material_editor.html")
 GAME = "http://127.0.0.1:8785"
-RAYTRACE = os.path.join(ROOT, "raze", "source", "common", "rendering", "d3d12", "d3d12_raytrace.cpp")
+RAYTRACE = os.path.join(ROOT, "source", "common", "rendering", "d3d12", "d3d12_raytrace.cpp")
 
 lock = threading.RLock()
 MAPS = duke_maps.all_maps()		# every level's walls and sectors, for which texture a surface shows
@@ -74,7 +74,7 @@ SSD = {p["key"]: p for p in SS}
 # legacy "surface" line: metallic roughness reflection ior -> Standard Surface
 LEGACY = [("metalness", 0), ("specular_roughness", 1), ("specular", 2), ("specular_IOR", 3)]
 
-EDITOR = os.path.join(ROOT, "raze", "source", "common", "rendering", "d3d12", "d3d12_editor.cpp")
+EDITOR = os.path.join(ROOT, "source", "common", "rendering", "d3d12", "d3d12_editor.cpp")
 USER_PRESETS = os.path.join(RTX, "presets.txt")
 
 

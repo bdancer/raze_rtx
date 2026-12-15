@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]  # the workspace: raze/, build/, gamedata/
+ROOT = Path(__file__).resolve().parents[2]  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 REL = ROOT / "build" / "Release"
 VERSION = "0.1.0"
 NAME = "raze-rtx-%s-win64" % VERSION
@@ -104,9 +104,9 @@ def build(out):
     lic = d / "licenses"
     lic.mkdir()
     for f in ["gpl-2.0.txt", "buildlic.txt"]:
-        shutil.copy2(ROOT / "raze" / "package" / "common" / f, lic / f)
-    shutil.copy2(ROOT / "raze" / "AUTHORS.md", lic / "RAZE-AUTHORS.md")
-    shutil.copy2(ROOT / "raze" / "libraries" / "raze_rtx_dlss" / "LICENSE.txt", lic / "RAZE-RTX-DLSS-LICENSE.txt")
+        shutil.copy2(ROOT / "package" / "common" / f, lic / f)
+    shutil.copy2(ROOT / "AUTHORS.md", lic / "RAZE-AUTHORS.md")
+    shutil.copy2(ROOT / "libraries" / "raze_rtx_dlss" / "LICENSE.txt", lic / "RAZE-RTX-DLSS-LICENSE.txt")
     shutil.copy2(ROOT / "sdk" / "DLSS" / "LICENSE.txt", lic / "NVIDIA-DLSS-LICENSE.txt")
 
     packed = [p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file()]

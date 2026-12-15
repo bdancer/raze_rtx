@@ -11,7 +11,7 @@ import os
 import struct
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 GRP = os.path.join(ROOT, "gamedata", "DUKE3D.GRP")
 CACHE = os.path.join(ROOT, "selftest_out", "emission_service", "maps.json")
 

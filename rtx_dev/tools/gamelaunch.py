@@ -6,7 +6,7 @@
 # the next session's setting.
 import os
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 EXE = os.path.join(ROOT, "build", "Release", "raze.exe")
 GRP = os.path.join(ROOT, "gamedata", "DUKE3D.GRP")
 OUT = os.path.join(ROOT, "selftest_out")

@@ -3,7 +3,7 @@
     uv run --no-project --with markdown site/deploy.py [--dry-run]
     uv run --no-project --with markdown site/deploy.py --setup     # once: DNS record + Caddy block
 
-The material editor's guide, /editor/, is made from raze/docs/editor.md, with the
+The material editor's guide, /editor/, is made from docs/editor.md, with the
 landing page's header and footer. /styles.css and /assets/... references are stamped ?v=<md5> so a replaced
 file is never served from a stale cache. Nothing on the server is deleted.
 """
@@ -20,7 +20,7 @@ import urllib.request
 SITE = os.path.dirname(os.path.abspath(__file__))
 HOST, WEB, DOMAIN, IP = "advanstage", "/var/www/dn", "dn.bnblab.io", "187.77.76.105"
 CADDY = """
-# dn.bnblab.io: the Raze RTX landing page (raze/rtx_dev/site, deploy.py).
+# dn.bnblab.io: the Raze RTX landing page (rtx_dev/site, deploy.py).
 dn.bnblab.io {
 	root * /var/www/dn
 	encode zstd gzip
@@ -67,9 +67,9 @@ def md5(path):
 
 
 def guide(landing, out):
-    """/editor/: raze/docs/editor.md between the landing page's header and footer."""
+    """/editor/: docs/editor.md between the landing page's header and footer."""
     import markdown
-    docs = os.path.join(os.path.dirname(SITE), "raze", "docs")
+    docs = os.path.join(os.path.dirname(os.path.dirname(SITE)), "docs")
     with open(os.path.join(docs, "editor.md"), encoding="utf-8") as f:
         md = markdown.Markdown(extensions=["tables", "sane_lists", "toc"])
         body = md.convert(f.read())

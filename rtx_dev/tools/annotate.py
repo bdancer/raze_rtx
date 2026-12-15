@@ -1,6 +1,6 @@
 # Screenshot annotation tool: capture the running RAZE window (or open any
 # image), drag rectangles over problem areas, add a note per box, save.
-# Output lands in c:\src\raze_rtx\annotations\<timestamp>.png/.json so the
+# Output lands in c:\src\raze_rtx_tests\annotations\<timestamp>.png/.json so the
 # assistant can read exactly what was marked.
 import ctypes
 import ctypes.wintypes as wt
@@ -12,7 +12,7 @@ from tkinter import filedialog, simpledialog
 
 from PIL import Image, ImageTk
 
-OUT_DIR = r"c:\src\raze_rtx\annotations"
+OUT_DIR = r"c:\src\raze_rtx_tests\annotations"
 # The game rewrites this a few times a second (see RTXWriteStateFile in
 # coreplayer.cpp). It is snapshotted at capture time, not at save time, so the
 # recorded position is where the frame was actually shot from even if the

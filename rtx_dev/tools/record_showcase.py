@@ -219,7 +219,7 @@ def edit(cut, crf=30, width=1600):
     cut: [(shot, first frame, frames)]. The storm window is chosen by the
     caller from brightness(): the strikes are the bright frames."""
     from PIL import Image
-    site = os.path.join(ROOT, "raze", "rtx_dev", "site", "assets")
+    site = os.path.join(ROOT, "rtx_dev", "site", "assets")
     parts, fade = [], 0.6
     for i, (name, first, count) in enumerate(cut):
         part = os.path.join(OUT, "part%d.mp4" % i)
@@ -247,7 +247,7 @@ def edit(cut, crf=30, width=1600):
 def still(name, frame, out, quality=82):
     from PIL import Image
     img = Image.open(os.path.join(OUT, "frames_" + name, "%05d.png" % frame)).convert("RGB")
-    site = os.path.join(ROOT, "raze", "rtx_dev", "site", "assets")
+    site = os.path.join(ROOT, "rtx_dev", "site", "assets")
     if out.endswith(".jpg"):
         img.save(os.path.join(site, out), quality=85)
     else:

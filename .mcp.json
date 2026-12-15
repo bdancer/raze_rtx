@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "raze-rtx": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--with",
+        "mcp[cli],pillow",
+        "rtx_dev/tools/mcp_server.py"
+      ]
+    }
+  }
+}

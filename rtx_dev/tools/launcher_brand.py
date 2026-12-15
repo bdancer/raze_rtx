@@ -16,7 +16,7 @@ import numpy as np
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 OUT = sys.argv[1]
 INK, PAPER, GRAPHITE, MUTED, SIGNAL = (21, 21, 26), (251, 249, 245), (58, 58, 64), (150, 146, 138), (232, 85, 43)
 SS = 8  # supersampling
@@ -26,7 +26,7 @@ SIZES = [256, 64, 48, 32, 24, 16]
 
 def font(name, size):
     """The site's woff2 fonts (Sora, IBM Plex), read directly."""
-    f = TTFont(os.path.join(ROOT, "raze", "rtx_dev", "site", "fonts", name + ".woff2"))
+    f = TTFont(os.path.join(ROOT, "rtx_dev", "site", "fonts", name + ".woff2"))
     f.flavor = None
     buf = io.BytesIO()
     f.save(buf)
@@ -82,7 +82,7 @@ def icon_sizes(icons):
 
 def backdrop(W, H):
     """E4L1, the site's poster as it was when the banner was approved: the light beam standing in the wet floor, put right of the words."""
-    im = Image.open(os.path.join(ROOT, "raze", "rtx_dev", "tools", "launcher_backdrop.jpg")).convert("RGB")
+    im = Image.open(os.path.join(ROOT, "rtx_dev", "tools", "launcher_backdrop.jpg")).convert("RGB")
     k = W * 1.30 / im.width
     im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     beam_x, floor_y = 0.315 * im.width, 0.58 * im.height  # where the beam meets the floor
@@ -101,7 +101,7 @@ def banner():
     bg = Image.fromarray(backdrop(W, H).astype(np.uint8))
     d = ImageDraw.Draw(bg)
     size, x0, base = 66 * SS, 236 * SS, 92 * SS
-    svg = open(os.path.join(ROOT, "raze", "rtx_dev", "site", "assets", "raze-rtx.svg")).read()
+    svg = open(os.path.join(ROOT, "rtx_dev", "site", "assets", "raze-rtx.svg")).read()
     at = [int(x) for x in re.findall(r'translate\((\d+)\)" fill="[^"]*" d="M', svg)]
     assert len(at) == 7, at
     k, left = size / 1000, x0 - 82 * size / 1000  # 82: the R's side bearing
@@ -124,6 +124,6 @@ icon_sizes(ic).save(os.path.join(OUT, "icon_sizes.png"))
 bn.save(os.path.join(OUT, "banner.png"), optimize=True)
 if "--install" in sys.argv:
     # the exe's icon (taskbar, window, shortcut) and the launcher's banner
-    ic.save(os.path.join(ROOT, "raze", "source", "platform", "win32", "game_icon.ico"), sizes=[(s, s) for s in SIZES])
-    bn.save(os.path.join(ROOT, "raze", "wadsrc", "static", "widgets", "banner.png"), optimize=True)
+    ic.save(os.path.join(ROOT, "source", "platform", "win32", "game_icon.ico"), sizes=[(s, s) for s in SIZES])
+    bn.save(os.path.join(ROOT, "wadsrc", "static", "widgets", "banner.png"), optimize=True)
 print("wrote", OUT)

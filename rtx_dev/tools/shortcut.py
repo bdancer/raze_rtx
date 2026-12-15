@@ -13,7 +13,7 @@ import pythoncom
 from win32com.propsys import propsys, pscon
 from win32com.shell import shell
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 EXE = os.path.join(ROOT, "build", "Release", "raze.exe")
 LNK = os.path.join(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs\Raze RTX.lnk")
 APP_ID = "BnBLab.RazeRTX"

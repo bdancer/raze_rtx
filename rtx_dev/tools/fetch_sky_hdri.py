@@ -29,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[3]  # the workspace: raze/, build/, gamedata/
+ROOT = Path(__file__).resolve().parents[2]  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 RTX_DIR = ROOT / "build" / "Release" / "rtx"
 API = "https://api.polyhaven.com"
 ACG = "https://ambientcg.com"

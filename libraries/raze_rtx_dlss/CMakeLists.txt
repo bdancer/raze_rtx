@@ -2,7 +2,7 @@
 # MIT licensed and free of Raze code. The game loads it when it is there and
 # links nothing of NVIDIA's itself. Not built without the DLSS SDK.
 
-set( DLSS_SDK_DIR "${CMAKE_SOURCE_DIR}/../sdk/DLSS" CACHE PATH "Path to the NVIDIA DLSS SDK" )
+set( DLSS_SDK_DIR "${CMAKE_SOURCE_DIR}/sdk/DLSS" CACHE PATH "Path to the NVIDIA DLSS SDK" )
 if( NOT EXISTS "${DLSS_SDK_DIR}/include/nvsdk_ngx.h" )
 	message( STATUS "No NVIDIA DLSS SDK at ${DLSS_SDK_DIR}: raze_rtx_dlss.dll is not built" )
 	return()

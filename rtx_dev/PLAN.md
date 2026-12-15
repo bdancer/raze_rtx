@@ -5,8 +5,9 @@ Resolution + DLSS Ray Reconstruction (RR is the denoiser), an in-engine lighting
 editor, PBR materials later. OptiX only as an offline ground-truth reference
 inside the editor, never in the runtime loop.
 
-Workspace
-- `raze/`            Raze clone (fork lives here; branch `rtx`)
+Workspace: the repo root (github.com/bdancer/raze_rtx, branch `raze_rtx`); the
+folders below sit in it, git-ignored
+- `rtx_dev/`         these tools, the dn.bnblab.io site, this plan (tracked)
 - `build/`           CMake build dir (VS 2022, x64)
 - `gamedata/`        DUKE3D.GRP (copied from Steam World Tour)
 - `sdk/DLSS/`        NVIDIA DLSS SDK (nvsdk_ngx headers, nvngx_dlss.dll SR,

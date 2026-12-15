@@ -34,7 +34,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 HRP = os.path.join(ROOT, "gamedata", "hrp", "duke3d_hrp-r750.zip")
 RTX = os.path.join(ROOT, "build", "Release", "rtx")
 PROPOSALS = os.path.join(RTX, "emission_proposals")

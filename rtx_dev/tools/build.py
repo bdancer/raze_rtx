@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))  # the workspace: raze/, build/, gamedata/
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # the repo root; build/, gamedata/, sdk/ sit in it, git-ignored
 EXE = os.path.join(ROOT, "build", "Release", "raze.exe")
 
 
@@ -18,7 +18,7 @@ def newest_source():
     the output and compiled at runtime, so editing one does not relink the exe
     and comparing it against the exe reports a stale build that is not."""
     newest, path = 0, None
-    for base in (os.path.join(ROOT, "raze", "source"),):
+    for base in (os.path.join(ROOT, "source"),):
         for root, _d, files in os.walk(base):
             for fn in files:
                 if fn.rsplit(".", 1)[-1].lower() not in ("cpp", "h"):
@@ -33,7 +33,7 @@ def newest_source():
 def stale_shaders():
     """Shaders whose copy in the output is older than the source."""
     out = []
-    for root, _d, files in os.walk(os.path.join(ROOT, "raze", "source")):
+    for root, _d, files in os.walk(os.path.join(ROOT, "source")):
         for fn in files:
             if not fn.lower().endswith(".hlsl"):
                 continue
