@@ -10,6 +10,10 @@ export SDL_VIDEODRIVER=wayland
 export SDL_VIDEO_WAYLAND_WL_SHELL=1
 # the game is always landscape, with the phone's top on either side, whatever the rotation lock (see sdlglvideo.cpp)
 export SDL_QTWAYLAND_CONTENT_ORIENTATION=landscape
+# Raze keeps its settings in the user's ~/.config/raze/raze.ini (the program's folder may be read-only). The first one
+# starts from raze.ini here, for OpenGL ES: the video is set up before +commands on the command line take effect.
+config="$HOME/.config/raze/raze.ini"
+[ -e "$config" ] || { mkdir -p "${config%/*}" && cp "$here/raze.ini" "$config"; }
 cd "$(dirname "$grp")" || exit 1
 # by its whole path: Raze then adds its folder too and finds the files the game lists whatever their case (blood.ini, sounds.rff)
-exec "$here/raze" -config "$here/raze.ini" -iwad "$(pwd)/$(basename "$grp")" -nosetup "$@"
+exec "$here/raze" -iwad "$(pwd)/$(basename "$grp")" -nosetup "$@"
