@@ -431,6 +431,57 @@ bool GameInterface::DrawAutomapPlayer(const DVector2& mxy, const DVector2& cpos,
 }
 
 
+//---------------------------------------------------------------------------
+//
+// for the touch controls: the weapon, the inventory item and whether Use would do something
+//
+//---------------------------------------------------------------------------
+
+void GameInterface::GetTouchHudInfo(TouchHudInfo& info)
+{
+	static const char* const weapons[] = { "Mighty Foot", "Pistol", "Shotgun", "Ripper", "RPG", "Pipe Bomb", "Shrinker",
+		"Devastator", "Tripbomb", "Freezethrower", "Detonator", "Expander", "Incinerator" };
+	static const char* const items[] = { "", "Medkit", "Steroids", "Holoduke", "Jetpack", "Night Vision", "Scuba Gear", "Boots" };
+
+	const auto p = getPlayer(screenpeek);
+	const auto pact = p->GetActor();
+	if (pact == nullptr || !pact->insector()) return;
+
+	// names only for Duke Nukem 3D itself; the other games on this engine have other weapons and items
+	const bool duke = isDuke() && !isNamWW2GI();
+	int weapon = p->curr_weapon;
+	if (duke && weapon >= 0 && weapon < (int)countof(weapons)) info.weapon = weapons[weapon];
+	if (!isRR() && weapon == HANDREMOTE_WEAPON) weapon = HANDBOMB_WEAPON;
+	if (weapon > KNEE_WEAPON && weapon < MAX_WEAPONS) info.ammo = p->ammo_amount[weapon];
+
+	if (!isRR() && p->inven_icon > ICON_NONE && p->inven_icon < ICON_MAX)
+	{
+		if (duke) info.item = items[p->inven_icon];
+		// as the status bar shows them (getinvamountforitem in sbar_d.zs)
+		switch (p->inven_icon)
+		{
+		case ICON_FIRSTAID: info.itemPercent = p->firstaid_amount; break;
+		case ICON_STEROIDS: info.itemPercent = (p->steroids_amount + 3) >> 2; break;
+		case ICON_HOLODUKE: info.itemPercent = (p->holoduke_amount + 15) / 24; break;
+		case ICON_JETPACK: info.itemPercent = (p->jetpack_amount + 15) >> 4; break;
+		case ICON_HEATS: info.itemPercent = p->heat_amount / 12; break;
+		case ICON_SCUBA: info.itemPercent = (p->scuba_amount + 63) >> 6; break;
+		case ICON_BOOTS: info.itemPercent = p->boot_amount >> 1; break;
+		}
+	}
+
+	// what the Use key would find (checksectors): a tagged wall, sector or sprite within reach, looked for only
+	// ponytail: an approximation; checksectors' special cases (mirrors, cameras, elevators) are not repeated here
+	HitInfo near;
+	for (double dz : { 0., 8., 16. })
+	{
+		neartag(pact->getPosWithOffsetZ().plusZ(dz), pact->sector(), pact->spr.Angles.Yaw, near, 80., NT_Lotag);
+		if (near.actor() != nullptr || near.hitWall != nullptr || near.hitSector != nullptr) break;
+	}
+	const auto sect = near.hitSector;
+	const bool water = sect != nullptr && (sect->lotag == ST_1_ABOVE_WATER || sect->lotag == ST_2_UNDERWATER || (sect->lotag & 16384));
+	info.usable = near.actor() != nullptr || near.hitWall != nullptr || (sect != nullptr && !water);
+}
 
 
 END_DUKE_NS

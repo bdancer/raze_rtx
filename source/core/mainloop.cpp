@@ -91,6 +91,7 @@
 #include "texinfo.h"
 #include "texturemanager.h"
 #include "gameinput.h"
+#include "touchcontrols.h"
 
 CVAR(Bool, vid_activeinbackground, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Bool, r_ticstability, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
@@ -397,6 +398,7 @@ void DrawOverlays()
 	if (gamestate != GS_INTRO) // do not draw overlays on the intros
 	{
 		// Draw overlay elements
+		Touch_Draw();
 		CT_Drawer();
 		C_DrawConsole();
 		M_Drawer();

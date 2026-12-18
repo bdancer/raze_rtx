@@ -5,8 +5,8 @@
 
 image: makes the build image from the Dockerfile here, from the images sailfish-sdk-tooling and sailfish-sdk-aarch64
 (the Sailfish SDK's Tooling and aarch64 Target). check: only checks the staged files. Without either: builds Raze into
-~/build/raze-sailfish, puts what goes to the phone into ~/build/raze-sailfish/stage and checks it against the phone's
-libraries (the sysroot)."""
+~/build/raze-sailfish (or $RAZE_SAILFISH_OUT), puts what goes to the phone into its stage folder and checks it against
+the phone's libraries (the sysroot)."""
 
 import os
 import re
@@ -17,7 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent
-OUT = Path.home() / "build" / "raze-sailfish"
+# RAZE_SAILFISH_OUT: another build folder, so that two checkouts (worktrees) build side by side
+OUT = Path(os.environ.get("RAZE_SAILFISH_OUT", Path.home() / "build" / "raze-sailfish"))
 STAGE = OUT / "stage"
 IMAGE = "raze-sailfish-build"
 SYSROOT = "/sdk/aarch64"
@@ -40,6 +41,9 @@ def docker(*command: str, capture: bool = False) -> str:
 
 
 def build() -> None:
+    # the touch controls' layout and gestures, tested alone first (sailfish/touchtest.cpp)
+    test = "g++ -std=c++17 -Wall -Wextra -Werror -I /src/source/core /src/sailfish/touchtest.cpp -o /build/touchtest"
+    docker("sh", "-c", f"{test} && /build/touchtest")
     common = ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DHAVE_VULKAN=OFF", "-DNO_GTK=ON"]
     # Raze's host tools (lemon, re2c, zipdir) for this machine; the native configure writes ImportExecutables.cmake
     docker("cmake", "-S", "/src", "-B", "/build/native", *common)

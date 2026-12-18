@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "menu.h"
 #include "gameinput.h"
 #include "g_input.h"
+#include "touchcontrols.h"
 
 //---------------------------------------------------------------------------
 //
@@ -375,6 +376,7 @@ void GameInput::getInput(InputPacket* packet)
 	}
 
 	I_GetAxes(joyAxes);
+	Touch_AddAxes(joyAxes);
 	processInputBits();
 	if (!paused) gi->doPlayerMovement();
 	mouseInput.Zero();

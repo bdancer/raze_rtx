@@ -56,6 +56,14 @@ struct GeoEffect
 
 };
 
+// what the touch controls show: the weapon, the inventory item, whether Use would do something
+struct TouchHudInfo
+{
+	FString weapon, item;	// names, empty if the game does not tell
+	int ammo = -1, itemPercent = -1;
+	int usable = -1;	// 1: something to use in front, 0: nothing, -1: the game cannot tell
+};
+
 struct GameInterface
 {
 	virtual const char* Name() { return "$"; }
@@ -111,6 +119,7 @@ struct GameInterface
 	virtual bool WantEscape() { return false; }
 	virtual void StartSoundEngine() = 0;
 	virtual void doPlayerMovement();
+	virtual void GetTouchHudInfo(TouchHudInfo& info) {}
 };
 
 extern GameInterface* gi;

@@ -23,6 +23,7 @@ struct GameInterface : public ::GameInterface
 {
 	const char* Name() override { return "Duke"; }
 	void app_init() override;
+	void GetTouchHudInfo(TouchHudInfo& info) override;
 	void FinalizeSetup() override;
 	void loadPalette() override;
 	void SetupSpecialTextures(TilesetBuildInfo& info) override;

@@ -487,6 +487,7 @@ OptionMenu "OptionsMenu" protected
 	Submenu "$OPTMNU_CONTROLS",			"CustomizeControls"
 	Submenu "$OPTMNU_MOUSE",			"MouseOptions"
 	Submenu "$OPTMNU_JOYSTICK",			"JoystickOptions"
+	Submenu "Touch Controls",			"TouchOptions"
 	StaticText " "
 	Submenu "$OPTMNU_PLAYER",			"NewPlayerMenu"
 	Submenu "$OPTMNU_SOUND",			"SoundOptions"
@@ -824,6 +825,23 @@ OptionMenu "MouseOptions" protected
 	Option "$MOUSEMNU_INVERTMOUSEX",	"invertmousex", "OnOff"
 	Option "$MOUSEMNU_INVERTMOUSE",		"invertmouse", "OnOff"
 	// Do we need this? Option "$MOUSEMNU_LOOKSTRAFE",		"lookstrafe", "OnOff"
+}
+
+//-------------------------------------------------------------------------------------------
+//
+// Touch Controls Menu (source/core/touchcontrols.cpp)
+//
+//-------------------------------------------------------------------------------------------
+
+OptionMenu "TouchOptions" protected
+{
+	Title "Touch Controls"
+	Option "Show Touch Controls",	"touch_enable", "OnOff"
+	Option "Left-Handed",			"touch_lefthanded", "OnOff"
+	StaticText ""
+	Slider "Opacity",				"touch_opacity", 0.2, 1, 0.05, 2
+	Slider "Size",					"touch_size", 0.75, 1.25, 0.05, 2
+	Slider "Look Speed",			"touch_lookspeed", 0.25, 4, 0.25, 2
 }
 
 //-------------------------------------------------------------------------------------------
