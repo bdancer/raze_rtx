@@ -84,6 +84,13 @@ FArgs *Args;
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
+#if defined(__aarch64__) && defined(__linux__)
+// GPU drivers made for Android (loaded through libhybris, as on Sailfish OS) keep their state in bionic's TLS slots,
+// the first 64 bytes at the thread pointer, where glibc would put this program's own thread-locals. Aligning them
+// to 64 bytes moves them past those slots, as Android does for its own programs.
+alignas(64) [[gnu::used]] static thread_local char BionicTlsSlots;
+#endif
+
 
 // CODE --------------------------------------------------------------------
 
