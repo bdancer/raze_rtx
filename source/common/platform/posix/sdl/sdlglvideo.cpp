@@ -46,6 +46,10 @@
 
 #include <SDL_syswm.h>
 #include <dlfcn.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <thread>
 
 #include "hardware.h"
 #include "gl_sysfb.h"
@@ -117,7 +121,51 @@ CCMD(vid_list_sdl_render_drivers)
 
 #ifdef SDL_VIDEO_DRIVER_WAYLAND
 // Sailfish OS's compositor turns a window whose content is landscape and learns that from the surface's buffer
-// transform, as Qt sets it. SDL tells the content orientation only to the Qt surface extension, so its hint goes here too.
+// transform, as Qt sets it. SDL tells the content orientation only to the Qt surface extension, so with SDL's hint for it
+// set, Raze sets the buffer transform itself, and turns the picture over with the phone, whatever the rotation lock.
+using WaylandMarshal = void (*)(void*, uint32_t, ...);
+static constexpr uint32_t SetBufferTransform = 7;	// the opcode of wl_surface.set_buffer_transform
+
+// Sets the transform for the side of the phone that is up, from Sailfish OS's sensor daemon (sensorfw), as long as it runs
+static void FollowPhone(WaylandMarshal marshal, void* surface, int transform)
+{
+	// sd-bus from libsystemd, which the phone has
+	void* systemd = dlopen("libsystemd.so.0", RTLD_NOW);
+	if (systemd == nullptr) return;
+	auto busOpen = (int (*)(void**))dlsym(systemd, "sd_bus_open_system");
+	auto busCall = (int (*)(void*, const char*, const char*, const char*, const char*, void*, void**, const char*, ...))dlsym(systemd, "sd_bus_call_method");
+	auto busRead = (int (*)(void*, const char*, ...))dlsym(systemd, "sd_bus_message_read");
+	const char* service = "com.nokia.SensorService";
+	const char* sensor = "/SensorManager/orientationsensor";
+	void* bus = nullptr;	// kept open: the session lasts as long as this connection
+	void* reply = nullptr;
+	int32_t session = -1;
+	if (!busOpen || !busCall || !busRead || busOpen(&bus) < 0
+		|| busCall(bus, service, "/SensorManager", "local.SensorManager", "loadPlugin", nullptr, nullptr, "s", "orientationsensor") < 0
+		|| busCall(bus, service, "/SensorManager", "local.SensorManager", "requestSensor", nullptr, &reply, "sx", "orientationsensor", (int64_t)getpid()) < 0
+		|| busRead(reply, "i", &session) < 0 || session < 0) return;
+	// The readings come through sensorfw's socket, which takes the session's number and answers with one byte
+	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	sockaddr_un address = { AF_UNIX, "/run/sensord.sock" };
+	char tag;
+	if (connect(fd, (sockaddr*)&address, sizeof(address)) < 0 || write(fd, &session, sizeof(session)) != sizeof(session)
+		|| recv(fd, &tag, 1, MSG_WAITALL) != 1
+		|| busCall(bus, service, sensor, "local.OrientationSensor", "start", nullptr, nullptr, "i", session) < 0) return;
+	// PoseData's sides: 1 left up, 2 right up; the others (portrait, flat) keep the picture as it is
+	uint64_t time;
+	uint32_t side = 0;
+	if (busCall(bus, service, sensor, "local.OrientationSensor", "orientation", nullptr, &reply, "") >= 0) busRead(reply, "(tu)", &time, &side);
+	for (;;)
+	{
+		const int turn = side == 1 ? 3 : side == 2 ? 1 : transform;	// WL_OUTPUT_TRANSFORM_270, _90
+		if (turn != transform) marshal(surface, SetBufferTransform, transform = turn);
+		// a reading: their number (1), then PoseData: a 64-bit time and the side
+		uint8_t frame[4 + 16];
+		if (recv(fd, frame, sizeof(frame), MSG_WAITALL) != sizeof(frame)) return;
+		memcpy(&side, frame + 12, sizeof(side));
+	}
+}
+
 static void SetWaylandContentOrientation(SDL_Window* window)
 {
 	const char* orientation = SDL_GetHint(SDL_HINT_QTWAYLAND_CONTENT_ORIENTATION);
@@ -129,8 +177,11 @@ static void SetWaylandContentOrientation(SDL_Window* window)
 	if (transform == 0 || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WAYLAND) return;
 	// SDL has loaded libwayland-client already
 	void* wayland = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
-	auto marshal = wayland ? (void (*)(void*, uint32_t, ...))dlsym(wayland, "wl_proxy_marshal") : nullptr;
-	if (marshal) marshal(info.info.wl.surface, 7, transform);	// wl_surface.set_buffer_transform
+	auto marshal = wayland ? (WaylandMarshal)dlsym(wayland, "wl_proxy_marshal") : nullptr;
+	if (marshal == nullptr) return;
+	marshal(info.info.wl.surface, SetBufferTransform, transform);
+	// The thread keeps the window's surface, so this window must stay for the whole run, as it does on Sailfish OS
+	std::thread(FollowPhone, marshal, (void*)info.info.wl.surface, transform).detach();
 }
 #endif
 
