@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "keydef.h"
 #include "m_joy.h"
 #include "menustate.h"
+#include "texturemanager.h"
 #include "v_2ddrawer.h"
 #include "v_draw.h"
 #include "v_font.h"
@@ -244,44 +245,30 @@ void Touch_AddAxes(float* axes)
 
 //---------------------------------------------------------------------------
 //
-// drawing: frosted glass circles and pills, white line icons
+// drawing: frosted glass circles and pills with smooth edges, white icons and Inter letters. The icons and letters
+// come from raze.pk3 (touch/ and fonts/touch*, made by sailfish/touchassets.py) at the size they have on the
+// 2272 x 1032 screen, so there they are drawn pixel for pixel.
 //
 //---------------------------------------------------------------------------
 
-static double opacity;
+static double opacity, scale;
 
 static PalEntry Color(int r, int g, int b, double a)
 {
 	return PalEntry(uint8_t(clamp(a * opacity, 0., 1.) * 255), r, g, b);
 }
 
-// untextured triangles: F2DDrawer::AddPoly needs a texture, so this builds the command as AddThickLine does
-static void AddTriangles(const TArray<DVector2>& points, const TArray<int>& indices, PalEntry color)
+static PalEntry Clear(PalEntry color)
 {
-	F2DDrawer::RenderCommand dg;
-	dg.mType = F2DDrawer::DrawTypeTriangles;
-	dg.mVertCount = points.Size();
-	dg.mVertIndex = (int)twod->mVertices.Reserve(points.Size());
-	dg.mRenderStyle = LegacyRenderStyles[STYLE_Translucent];
-	for (unsigned i = 0; i < points.Size(); i++)
-	{
-		twod->mVertices[dg.mVertIndex + i].Set(points[i].X, points[i].Y, 0, 0, 0, color);
-	}
-	dg.useTransform = true;
-	dg.transform = twod->transform;
-	dg.transform.Cells[0][2] += twod->offset.X;
-	dg.transform.Cells[1][2] += twod->offset.Y;
-	dg.mIndexIndex = twod->mIndices.Size();
-	dg.mIndexCount = indices.Size();
-	for (int i : indices) twod->mIndices.Push(dg.mVertIndex + i);
-	twod->AddCommand(&dg);
+	color.a = 0;
+	return color;
 }
 
-// the outline of a shape with round ends (a circle when w == h), inset by the given amount
+// the outline of a shape with round ends (a circle when w == h), moved inwards by inset, outwards when it is negative
 static void Outline(const TouchShape& s, double inset, TArray<DVector2>& points)
 {
-	enum { STEPS = 24 };	// per half circle
-	const double r = s.h - inset, half = s.w - s.h;
+	enum { STEPS = 48 };	// per half circle
+	const double r = max(s.h - inset, 0.), half = s.w - s.h;
 	for (int end = 0; end < 2; end++)
 	{
 		const double cx = end ? s.x - half : s.x + half;
@@ -293,35 +280,65 @@ static void Outline(const TouchShape& s, double inset, TArray<DVector2>& points)
 	}
 }
 
-static void Fill(const TouchShape& s, PalEntry color)
+// the band between two outlines, its color going from color0 at inset0 to color1 at inset1: a band one pixel wide
+// from a color to clear is a smooth edge. Untextured triangles: F2DDrawer::AddPoly needs a texture, so this builds
+// the command as AddThickLine does.
+static void Band(const TouchShape& s, double inset0, PalEntry color0, double inset1, PalEntry color1)
 {
 	TArray<DVector2> points;
-	TArray<int> indices;
-	points.Push(DVector2(s.x, s.y));
-	Outline(s, 0, points);
-	const int n = points.Size() - 1;
-	for (int i = 0; i < n; i++)
-	{
-		indices.Push(0);
-		indices.Push(1 + i);
-		indices.Push(1 + (i + 1) % n);
-	}
-	AddTriangles(points, indices, color);
-}
+	Outline(s, inset0, points);
+	const int n = points.Size();
+	Outline(s, inset1, points);
 
-static void Ring(const TouchShape& s, double thickness, PalEntry color)
-{
-	TArray<DVector2> points;
-	TArray<int> indices;
-	Outline(s, 0, points);
-	Outline(s, thickness, points);
-	const int n = points.Size() / 2;
+	F2DDrawer::RenderCommand dg;
+	dg.mType = F2DDrawer::DrawTypeTriangles;
+	dg.mVertCount = points.Size();
+	dg.mVertIndex = (int)twod->mVertices.Reserve(points.Size());
+	dg.mRenderStyle = LegacyRenderStyles[STYLE_Translucent];
+	for (int i = 0; i < 2 * n; i++)
+	{
+		twod->mVertices[dg.mVertIndex + i].Set(points[i].X, points[i].Y, 0, 0, 0, i < n ? color0 : color1);
+	}
+	dg.useTransform = true;
+	dg.transform = twod->transform;
+	dg.transform.Cells[0][2] += twod->offset.X;
+	dg.transform.Cells[1][2] += twod->offset.Y;
+	dg.mIndexIndex = twod->mIndices.Size();
+	dg.mIndexCount = n * 6;
 	for (int i = 0; i < n; i++)
 	{
 		const int j = (i + 1) % n;
-		for (int k : { i, j, n + i, j, n + j, n + i }) indices.Push(k);
+		for (int k : { i, j, n + i, j, n + j, n + i }) twod->mIndices.Push(dg.mVertIndex + k);
 	}
-	AddTriangles(points, indices, color);
+	twod->AddCommand(&dg);
+}
+
+static void Fill(const TouchShape& s, PalEntry color)
+{
+	Band(s, s.h, color, 0.5, color);
+	Band(s, 0.5, color, -0.5, Clear(color));
+}
+
+// a line along the inside of the edge
+static void Rim(const TouchShape& s, double thickness, PalEntry color)
+{
+	thickness = max(thickness, 1.);
+	Band(s, -0.5, Clear(color), 0.5, color);
+	Band(s, 0.5, color, thickness - 0.5, color);
+	Band(s, thickness - 0.5, color, thickness + 0.5, Clear(color));
+}
+
+// light (or shade) around the shape, fading out over width pixels
+static void Glow(const TouchShape& s, double width, PalEntry color)
+{
+	Band(s, 0, color, -width, Clear(color));
+}
+
+// frosted glass: a tinted fill and a thin light rim
+static void Glass(const TouchShape& s, PalEntry fill, PalEntry edge)
+{
+	Fill(s, fill);
+	Rim(s, 2.7 * scale, edge);
 }
 
 static TouchShape Circle(double x, double y, double r)
@@ -329,62 +346,48 @@ static TouchShape Circle(double x, double y, double r)
 	return { x, y, r, r };
 }
 
-// a glass shape: tinted fill and a light edge
-static void Glass(const TouchShape& s, PalEntry fill, PalEntry edge)
+// touch/<name>.png from raze.pk3, centered on x, y
+static void Picture(const char* name, double x, double y, double alpha = 1)
 {
-	Fill(s, fill);
-	Ring(s, max(2., s.h * 0.025), edge);
+	const FTextureID id = TexMan.CheckForTexture(FStringf("touch/%s.png", name).GetChars(), ETextureType::MiscPatch);
+	if (!id.isValid()) return;
+	FGameTexture* tex = TexMan.GetGameTexture(id);
+	const double w = tex->GetDisplayWidth() * scale, h = tex->GetDisplayHeight() * scale;
+	DrawTexture(twod, tex, round(x - w / 2), round(y - h / 2), DTA_DestWidthF, w, DTA_DestHeightF, h,
+		DTA_Alpha, clamp(alpha * opacity, 0., 1.), TAG_DONE);
 }
 
-// line icons drawn in a 24 x 24 box, as an SVG icon would be, filling 42% of a round button
-struct IconLine
+// a line of text centered on x, y with a shadow under it, made smaller when it is wider than width
+static void Text(const char* text, double x, double y, bool small, double alpha, double width = 0)
 {
-	double alpha;
-	int count;
-	double points[16];
-};
-
-static void Icon(const TouchShape& s, const IconLine* lines, int numlines)
-{
-	const double box = s.h * 2 * 0.42, unit = box / 24, thickness = 2 * unit;
-	auto at = [&](double ix, double iy) { return DVector2(s.x + (ix - 12) * unit, s.y + (iy - 12) * unit); };
-	for (int l = 0; l < numlines; l++)
+	FFont* font = V_GetFont(small ? "touchsmall" : "touchfont");
+	double k = scale;
+	if (!font)
 	{
-		const IconLine& line = lines[l];
-		const PalEntry color = Color(255, 255, 255, line.alpha);
-		for (int i = 0; i < line.count; i++)
-		{
-			const DVector2 p = at(line.points[i * 2], line.points[i * 2 + 1]);
-			Fill(Circle(p.X, p.Y, thickness / 2), color);	// round joints and ends
-			if (i > 0) twod->AddThickLine(at(line.points[i * 2 - 2], line.points[i * 2 - 1]), p, thickness, color, color.a);
-		}
+		// raze.pk3 without the letters: the console's, as high
+		font = NewConsoleFont;
+		k *= (small ? 33. : 42.) / font->GetHeight();
 	}
+	const double textwidth = font->StringWidth(text);
+	if (width > 0 && textwidth * k > width) k = width / textwidth;
+	x = round(x - textwidth * k / 2);
+	y = round(y - font->GetHeight() * k / 2);
+	DrawText(twod, font, CR_UNTRANSLATED, x, y + max(1., round(2 * k)), text, DTA_ScaleX, k, DTA_ScaleY, k,
+		DTA_Color, 0xff000000u, DTA_Alpha, clamp(alpha * opacity * 0.45, 0., 1.), TAG_DONE);
+	DrawText(twod, font, CR_UNTRANSLATED, x, y, text, DTA_ScaleX, k, DTA_ScaleY, k,
+		DTA_Alpha, clamp(alpha * opacity, 0., 1.), TAG_DONE);
 }
 
-static void Text(const char* text, double x, double y, double height, double alpha)
+// a name with a smaller figure under it, or the name alone when there is no figure
+static void Label(const char* name, const FString& figure, double x, double y, double width, double alpha)
 {
-	FFont* font = NewConsoleFont;
-	const double scale = height / font->GetHeight();
-	x -= font->StringWidth(text) * scale / 2;
-	y -= font->GetHeight() * scale / 2;
-	for (int shadow = 1; shadow >= 0; shadow--)
+	if (figure.IsEmpty())
 	{
-		const double offset = shadow * max(1., height / 12);
-		DrawText(twod, font, shadow ? CR_BLACK : CR_UNTRANSLATED, x + offset, y + offset, text, DTA_ScaleX, scale, DTA_ScaleY, scale,
-			DTA_Alpha, clamp(alpha * opacity * (shadow ? 0.5 : 1), 0., 1.), TAG_DONE);
+		Text(name, x, y, false, alpha, width);
+		return;
 	}
-}
-
-static void Chevron(double x, double y, double size, int dir, double thickness)
-{
-	// dir: -1 points left, 1 right, 2 down
-	const PalEntry color = Color(255, 255, 255, 0.9);
-	const DVector2 a = dir == 2 ? DVector2(x - size, y - size / 2) : DVector2(x - dir * size / 2, y - size);
-	const DVector2 b = dir == 2 ? DVector2(x, y + size / 2) : DVector2(x + dir * size / 2, y);
-	const DVector2 c = dir == 2 ? DVector2(x + size, y - size / 2) : DVector2(x - dir * size / 2, y + size);
-	for (auto p : { a, b, c }) Fill(Circle(p.X, p.Y, thickness / 2), color);
-	twod->AddThickLine(a, b, thickness, color, color.a);
-	twod->AddThickLine(b, c, thickness, color, color.a);
+	Text(name, x, y - 15 * scale, false, alpha, width);
+	Text(figure.GetChars(), x, y + 21 * scale, true, alpha * 0.85, width);
 }
 
 void Touch_Draw()
@@ -393,91 +396,70 @@ void Touch_Draw()
 	if (!touch_enable || !visible || gamestate != GS_LEVEL || System_WantGuiCapture()) return;
 	SetUp();
 	opacity = touch_opacity;
+	scale = gestures.Scale() * gestures.size;
 
 	TouchHudInfo info;
 	gi->GetTouchHudInfo(info);
 
-	const double s = gestures.Scale() * gestures.size, text = 24 * s, small = 18 * s;
 	const PalEntry glass = Color(10, 12, 20, 0.34), edge = Color(255, 255, 255, 0.38);
 
 	// the move stick, while a thumb holds it
 	if (auto f = gestures.FindControl(TC_Stick))
 	{
-		const double r = gestures.StickSize(), k = TouchGestures::KnobRadius * s;
+		const double r = gestures.StickSize(), k = TouchGestures::KnobRadius * scale;
 		double dx = f->x - gestures.stickX, dy = f->y - gestures.stickY;
 		const double d = sqrt(dx * dx + dy * dy);
 		if (d > r - k) dx *= (r - k) / d, dy *= (r - k) / d;
 		Glass(Circle(gestures.stickX, gestures.stickY, r), Color(10, 12, 20, 0.18), Color(255, 255, 255, 0.35));
-		Glass(Circle(gestures.stickX + dx, gestures.stickY + dy, k), Color(255, 255, 255, 0.32), Color(255, 255, 255, 0.8));
+		const TouchShape knob = Circle(gestures.stickX + dx, gestures.stickY + dy, k);
+		Glow(knob, 14 * scale, Color(0, 0, 0, 0.3));
+		Fill(knob, Color(255, 255, 255, 0.32));
+		Rim(knob, 3.2 * scale, Color(255, 255, 255, 0.8));
 	}
 
-	static const IconLine fire[] = {
-		{ 1, 2, { 12, 1, 12, 6 } }, { 1, 2, { 12, 18, 12, 23 } }, { 1, 2, { 1, 12, 6, 12 } }, { 1, 2, { 18, 12, 23, 12 } } };
-	static const IconLine jump[] = { { 1, 3, { 6, 14, 12, 8, 18, 14 } }, { 0.55, 3, { 6, 20, 12, 14, 18, 20 } } };
-	static const IconLine crouch[] = { { 1, 3, { 6, 6, 12, 12, 18, 6 } }, { 1, 2, { 4, 19, 20, 19 } } };
-	static const IconLine menu[] = { { 1, 2, { 5, 7, 19, 7 } }, { 1, 2, { 5, 12, 19, 12 } }, { 1, 2, { 5, 17, 19, 17 } } };
-	static const IconLine map[] = {
-		{ 1, 8, { 3, 6, 9, 4, 15, 6, 21, 4, 21, 18, 15, 20, 9, 18, 3, 20 } }, { 1, 2, { 3, 20, 3, 6 } },
-		{ 1, 2, { 9, 4, 9, 18 } }, { 1, 2, { 15, 6, 15, 20 } } };
-
-	// Fire: a crosshair, the circle as a ring
+	// Fire: a crosshair, brighter while held
 	TouchShape shape = gestures.Shape(TC_Fire);
 	Glass(shape, Color(247, 118, 142, pressed[TC_Fire] ? 0.5 : 0.3), Color(255, 170, 185, 0.75));
-	const double unit = shape.h * 2 * 0.42 / 24;
-	Ring(Circle(shape.x, shape.y, 9 * unit), 2 * unit, Color(255, 255, 255, 1));
-	Icon(shape, fire, 4);
+	Picture("fire", shape.x, shape.y);
 
 	// Use: green when there is something to use in front, faint when there is nothing
 	shape = gestures.Shape(TC_Use);
 	if (info.usable == 0)
 	{
 		Glass(shape, Color(10, 12, 20, 0.25 * 0.55), Color(255, 255, 255, 0.22 * 0.55));
-		Text("Use", shape.x, shape.y, text, 0.55);
+		Text("Use", shape.x, shape.y, false, 0.55);
 	}
 	else
 	{
-		if (info.usable > 0) Ring(Circle(shape.x, shape.y, shape.h + 14 * s), 16 * s, Color(158, 206, 106, 0.3));
-		Glass(shape, info.usable > 0 ? Color(158, 206, 106, 0.32) : glass, info.usable > 0 ? Color(200, 240, 160, 0.85) : edge);
-		Text("Use", shape.x, shape.y, text, 1);
+		if (info.usable > 0) Glow(shape, 32 * scale, Color(158, 206, 106, 0.45));
+		Glass(shape, info.usable > 0 ? Color(158, 206, 106, 0.32) : glass,
+			info.usable > 0 ? Color(200, 240, 160, 0.85) : edge);
+		Text("Use", shape.x, shape.y, false, 1);
 	}
 
-	shape = gestures.Shape(TC_Jump);
-	Glass(shape, glass, edge);
-	Icon(shape, jump, 2);
-	shape = gestures.Shape(TC_Crouch);
-	Glass(shape, glass, edge);
-	Icon(shape, crouch, 2);
-	shape = gestures.Shape(TC_Menu);
-	Glass(shape, glass, edge);
-	Icon(shape, menu, 3);
-	shape = gestures.Shape(TC_Map);
-	Glass(shape, glass, edge);
-	Icon(shape, map, 4);
+	static const struct { int control; const char* icon; } buttons[] = {
+		{ TC_Jump, "jump" }, { TC_Crouch, "crouch" }, { TC_Menu, "menu" }, { TC_Map, "map" } };
+	for (auto& button : buttons)
+	{
+		shape = gestures.Shape(button.control);
+		Glass(shape, glass, edge);
+		Picture(button.icon, shape.x, shape.y);
+	}
 
 	// the weapon: previous and next at the ends, its name and ammo between
 	shape = gestures.Shape(TC_Weapon);
 	Glass(shape, glass, edge);
-	const double arrow = shape.h * 0.28, thick = max(2., 3 * s);
-	Chevron(shape.x - shape.w + shape.h * 0.6, shape.y, arrow, -1, thick);
-	Chevron(shape.x + shape.w - shape.h * 0.6, shape.y, arrow, 1, thick);
-	const char* weapon = info.weapon.IsNotEmpty() ? info.weapon.GetChars() : "Weapon";
-	if (info.ammo >= 0)
-	{
-		Text(weapon, shape.x, shape.y - small * 0.55, text, 1);
-		Text(FStringf("%d", info.ammo).GetChars(), shape.x, shape.y + text * 0.6, small, 0.85);
-	}
-	else Text(weapon, shape.x, shape.y, text, 1);
+	Picture("prev", shape.x - shape.w + shape.h * 0.6, shape.y, 0.9);
+	Picture("next", shape.x + shape.w - shape.h * 0.6, shape.y, 0.9);
+	Label(info.weapon.IsNotEmpty() ? info.weapon.GetChars() : "Weapon",
+		info.ammo >= 0 ? FStringf("%d", info.ammo) : FString(),
+		shape.x, shape.y, 2 * (shape.w - shape.h * 0.95), 1);
 
 	// the inventory item: tap uses it, the arrow at the end picks the next one
 	shape = gestures.Shape(TC_Inventory);
 	Glass(shape, glass, edge);
-	Chevron(shape.x + shape.w - shape.h * 0.55, shape.y, arrow * 0.8, 2, thick);
-	const double itemx = shape.x - shape.h * 0.3;
-	const char* item = info.item.IsNotEmpty() ? info.item.GetChars() : "Item";
-	if (info.itemPercent >= 0)
-	{
-		Text(item, itemx, shape.y - small * 0.55, text, 1);
-		Text(FStringf("%d%%", info.itemPercent).GetChars(), itemx, shape.y + text * 0.6, small, 0.85);
-	}
-	else Text(item, itemx, shape.y, text, info.item.IsNotEmpty() ? 1 : 0.6);
+	Picture("pick", shape.x + shape.w - shape.h * 0.55, shape.y, 0.9);
+	Label(info.item.IsNotEmpty() ? info.item.GetChars() : "Item",
+		info.itemPercent >= 0 ? FStringf("%d%%", info.itemPercent) : FString(),
+		shape.x - shape.h * 0.275, shape.y, 2 * shape.w - shape.h * 1.45, info.item.IsNotEmpty() ? 1 : 0.6);
 }
