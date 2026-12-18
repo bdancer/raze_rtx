@@ -68,6 +68,8 @@ EXTERN_CVAR(Bool, invertmousex)
 static TouchGestures gestures;
 static bool visible = true;
 static bool pressed[NUM_TOUCHCONTROLS];
+// pressed since the last frame was drawn: a tap shorter than a frame still reaches the game
+static bool fresh[NUM_TOUCHCONTROLS];
 
 // a key number no keyboard has, so the buttons the controls hold are told apart from those that keys hold
 static constexpr int TOUCH_KEY = NUM_KEYS + 1;
@@ -119,7 +121,7 @@ static const char* ButtonName(int control)
 }
 
 // presses and releases the buttons so that they match the fingers on the screen
-static void SyncButtons()
+static void SyncButtons(bool frame = false)
 {
 	for (int control : { TC_Fire, TC_Use, TC_Jump, TC_Crouch, TC_Stick })
 	{
@@ -133,8 +135,10 @@ static void SyncButtons()
 			gestures.Stick(forward, side, run);
 			want = want && run && !cl_autorun;
 		}
-		if (want == pressed[control]) continue;
+		if (frame) fresh[control] = false;
+		if (want == pressed[control] || (!want && fresh[control])) continue;
 		pressed[control] = want;
+		fresh[control] = want;
 		auto button = buttonMap.FindButton(ButtonName(control));
 		if (!button) continue;
 		if (want)
@@ -392,7 +396,7 @@ static void Label(const char* name, const FString& figure, double x, double y, d
 
 void Touch_Draw()
 {
-	SyncButtons();
+	SyncButtons(true);
 	if (!touch_enable || !visible || gamestate != GS_LEVEL || System_WantGuiCapture()) return;
 	SetUp();
 	opacity = touch_opacity;
