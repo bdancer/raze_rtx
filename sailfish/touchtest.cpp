@@ -120,10 +120,11 @@ int main()
 	g.Clear();
 
 	// the cutout margin, at every size, both ways round, on this phone and a 16:9 screen
-	for (double w : { 2272., 1920. })
+	// the whole screen, the window Sailfish OS gives (it keeps a strip by the cutout clear), a 16:9 screen
+	for (double w : { 2272., 2186., 1920. })
 	{
 		g.width = w;
-		g.height = w == 2272 ? 1032 : 1080;
+		g.height = w == 1920 ? 1080 : 1032;
 		for (double size = 0.75; size <= 1.251; size += 0.05)
 		{
 			for (bool mirror : { false, true })

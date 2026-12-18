@@ -480,7 +480,9 @@ void GameInterface::GetTouchHudInfo(TouchHudInfo& info)
 	}
 	const auto sect = near.hitSector;
 	const bool water = sect != nullptr && (sect->lotag == ST_1_ABOVE_WATER || sect->lotag == ST_2_UNDERWATER || (sect->lotag & 16384));
-	info.usable = near.actor() != nullptr || near.hitWall != nullptr || (sect != nullptr && !water);
+	// invisible sprites with tags are the level's machinery (sector effectors, sounds), nothing to use
+	const bool actor = near.actor() != nullptr && !(near.actor()->spr.cstat & CSTAT_SPRITE_INVISIBLE);
+	info.usable = actor || near.hitWall != nullptr || (sect != nullptr && !water);
 }
 
 

@@ -57,6 +57,7 @@ CUSTOM_CVARD(Float, touch_size, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "size of 
 }
 CVARD(Float, touch_lookspeed, 1.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "how fast dragging on the screen turns the view")
 CVARD(Bool, touch_lefthanded, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "touch controls: the stick on the right, buttons on the left")
+CVARD(Bool, touch_debug, false, 0, "print where each finger lands and what it works")
 
 EXTERN_CVAR(Float, m_sensitivity_x)
 EXTERN_CVAR(Float, m_sensitivity_y)
@@ -121,7 +122,8 @@ static void SyncButtons()
 {
 	for (int control : { TC_Fire, TC_Use, TC_Jump, TC_Crouch, TC_Stick })
 	{
-		bool want = visible && gestures.Held(control);
+		// the menu resets the buttons when it opens: nothing stays held under it
+		bool want = visible && gestures.Held(control) && !System_WantGuiCapture();
 		if (control == TC_Stick)
 		{
 			// pushing the stick to its edge runs, unless the game always runs anyway
@@ -165,7 +167,12 @@ static void Tap(int control, double x, double y)
 		PostGui(EV_GUI_MouseMove, x, y);
 		PostGui(EV_GUI_LButtonDown, x, y);
 		break;
-	case TC_Tap: PostKey(EV_KeyDown, KEY_MOUSE1); break;
+	case TC_Tap:
+		// the title screen opens the menu with Escape (a mouse click there works only while the menu is open);
+		// cutscenes and intermissions go on at any key
+		PostKey(EV_KeyDown, gamestate == GS_MENUSCREEN ? KEY_ESCAPE : KEY_MOUSE1);
+		PostKey(EV_KeyUp, gamestate == GS_MENUSCREEN ? KEY_ESCAPE : KEY_MOUSE1);
+		break;
 	}
 }
 
@@ -182,7 +189,10 @@ void Touch_Finger(int type, int64_t finger, float fx, float fy)
 		else if (gamestate != GS_LEVEL) control = TC_Tap;
 		else if (!touch_enable) return;
 		else visible = true;
-		Tap(gestures.Down(finger, x, y, control), x, y);
+		control = gestures.Down(finger, x, y, control);
+		if (touch_debug) Printf("touch %d at %.0f, %.0f of %.0f x %.0f (%.3f, %.3f): control %d\n", int(finger), x, y,
+			gestures.width, gestures.height, fx, fy, control);
+		Tap(control, x, y);
 	}
 	else if (type == TOUCH_MOVE)
 	{
@@ -207,7 +217,6 @@ void Touch_Finger(int type, int64_t finger, float fx, float fy)
 	{
 		const int control = gestures.Up(finger);
 		if (control == TC_Pointer) PostGui(EV_GUI_LButtonUp, x, y);
-		else if (control == TC_Tap) PostKey(EV_KeyUp, KEY_MOUSE1);
 	}
 	SyncButtons();
 }
@@ -380,6 +389,7 @@ static void Chevron(double x, double y, double size, int dir, double thickness)
 
 void Touch_Draw()
 {
+	SyncButtons();
 	if (!touch_enable || !visible || gamestate != GS_LEVEL || System_WantGuiCapture()) return;
 	SetUp();
 	opacity = touch_opacity;
