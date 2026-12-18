@@ -110,7 +110,13 @@ void FGLRenderer::CopyToBackbuffer(const IntRect *bounds, bool applyGamma)
 
 void FGLRenderer::DrawPresentTexture(const IntRect &box, bool applyGamma)
 {
-	glViewport(box.left, box.top, box.width, box.height);
+	const int turned = framebuffer->Turned();
+	if (turned == 1)
+		glViewport(box.top, framebuffer->GetClientWidth() - box.left - box.width, box.height, box.width);
+	else if (turned == 3)
+		glViewport(framebuffer->GetClientHeight() - box.top - box.height, box.left, box.height, box.width);
+	else
+		glViewport(box.left, box.top, box.width, box.height);
 
 	mBuffers->BindDitherTexture(1);
 
@@ -179,7 +185,14 @@ void FGLRenderer::DrawPresentTexture(const IntRect &box, bool applyGamma)
 		}
 	}
 
-	RenderScreenQuad();
+	if (turned == 0)
+	{
+		RenderScreenQuad();
+		return;
+	}
+	auto buffer = static_cast<GLVertexBuffer *>(screen->mVertexData->GetBufferObjects().first);
+	buffer->Bind(nullptr);
+	glDrawArrays(GL_TRIANGLE_STRIP, FFlatVertexBuffer::PRESENT_TURNED_INDEX + (turned == 3 ? 3 : 0), 3);
 }
 
 //-----------------------------------------------------------------------------
@@ -196,6 +209,14 @@ void FGLRenderer::ClearBorders()
 	int clientHeight = framebuffer->GetClientHeight();
 	if (clientWidth == 0 || clientHeight == 0)
 		return;
+
+	if (framebuffer->Turned())	// the screen is the client turned: all of it is cleared
+	{
+		glViewport(0, 0, clientHeight, clientWidth);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		return;
+	}
 
 	glViewport(0, 0, clientWidth, clientHeight);
 	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);

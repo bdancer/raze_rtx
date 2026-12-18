@@ -79,6 +79,14 @@ FFlatVertexBuffer::FFlatVertexBuffer(int width, int height, int pipelineNbr):
 	vbo_shadowdata[18].Set(32767.0f, -32767.0f, 32767.0f, 0, 0);
 	vbo_shadowdata[19].Set(32767.0f, -32767.0f, -32767.0f, 0, 0);
 
+	// the postprocessing copy for a screen that shows the picture turned a quarter clockwise, and three quarters
+	vbo_shadowdata[20].Set(-1.0f, 1.0f, 0, 0.0f, 0.0f);
+	vbo_shadowdata[21].Set(-1.0f, -3.0f, 0, 2.f, 0.0f);
+	vbo_shadowdata[22].Set(3.0f, 1.0f, 0, 0.0f, 2.f);
+	vbo_shadowdata[23].Set(1.0f, -1.0f, 0, 0.0f, 0.0f);
+	vbo_shadowdata[24].Set(1.0f, 3.0f, 0, 2.f, 0.0f);
+	vbo_shadowdata[25].Set(-3.0f, -1.0f, 0, 0.0f, 2.f);
+
 	mIndexBuffer = screen->CreateIndexBuffer();
 	int data[4] = {};
 	mIndexBuffer->SetData(4, data, BufferUsageType::Static); // On Vulkan this may not be empty, so set some dummy defaults to avoid crashes.

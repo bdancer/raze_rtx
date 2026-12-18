@@ -232,6 +232,8 @@ public:
 
 	virtual int GetClientWidth() = 0;
 	virtual int GetClientHeight() = 0;
+	// Quarters clockwise that the picture is turned on the screen: 0, 1 or 3. The client size is the picture's.
+	virtual int Turned() { return 0; }
 	virtual void BlurScene(float amount) {}
 
 	virtual void InitLightmap(int LMTextureSize, int LMTextureCount, TArray<uint16_t>& LMTextureData) {}

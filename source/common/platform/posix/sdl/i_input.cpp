@@ -265,8 +265,7 @@ void MessagePump (const SDL_Event &sev)
 		}
 		else if ((sev.button.button >= SDL_BUTTON_LEFT && sev.button.button <= SDL_BUTTON_X2))
 		{
-			int x, y;
-			SDL_GetMouseState(&x, &y);
+			int x = sev.button.x, y = sev.button.y;
 
 			event.type = EV_GUI_Event;
 			event.data1 = x;

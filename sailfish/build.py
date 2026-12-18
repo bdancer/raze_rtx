@@ -22,8 +22,10 @@ STAGE = OUT / "stage"
 IMAGE = "raze-sailfish-build"
 SYSROOT = "/sdk/aarch64"
 CROSS = "/opt/cross/bin/aarch64-meego-linux-gnu-"
-# what the phone lacks: ZMusic and OpenAL Soft built into the image's sysroot, and GCC's libatomic for OpenAL
+# what the phone lacks: ZMusic and OpenAL Soft built into the image's sysroot, GCC's libatomic for OpenAL, and SDL2 that
+# can open a wl_shell window
 BUNDLED = {
+    "libSDL2-2.0.so.0": f"{SYSROOT}/usr/lib64",
     "libzmusiclite.so.1": f"{SYSROOT}/usr/lib64",
     "libopenal.so.1": f"{SYSROOT}/usr/lib64",
     "libatomic.so.1": "/opt/cross/aarch64-meego-linux-gnu/lib64",

@@ -35,6 +35,7 @@ public:
 
 	int GetClientWidth() override;
 	int GetClientHeight() override;
+	int Turned() override;
 
 	virtual void SetVSync(bool vsync) override;
 	void SwapBuffers();

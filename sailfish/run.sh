@@ -6,7 +6,9 @@ grp=${1:?usage: run.sh <path to DUKE3D.GRP> [more Raze arguments]}
 shift
 export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export SDL_VIDEODRIVER=wayland
-# Sailfish OS turns the window: the game is always landscape, with the phone's top on either side, whatever the rotation lock
+# a wl_shell window, which the compositor gives the whole screen, also beside the camera (the SDL2 in lib/)
+export SDL_VIDEO_WAYLAND_WL_SHELL=1
+# the game is always landscape, with the phone's top on either side, whatever the rotation lock (see sdlglvideo.cpp)
 export SDL_QTWAYLAND_CONTENT_ORIENTATION=landscape
 cd "$(dirname "$grp")" || exit 1
 exec "$here/raze" -config "$here/raze.ini" -iwad "$(basename "$grp")" -nosetup -map E1L1 "$@"

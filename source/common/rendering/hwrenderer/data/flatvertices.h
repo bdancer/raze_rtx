@@ -86,8 +86,9 @@ public:
 		PRESENT_INDEX = 8,
 		STENCILTOP_INDEX = 12,
 		STENCILBOTTOM_INDEX = 16,
+		PRESENT_TURNED_INDEX = 20,	// turned a quarter clockwise, then three quarters
 
-		NUM_RESERVED = 20
+		NUM_RESERVED = 26
 	};
 
 	FFlatVertexBuffer(int width, int height, int pipelineNbr = 1);

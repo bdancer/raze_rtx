@@ -50,6 +50,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <thread>
+#include <atomic>
 
 #include "hardware.h"
 #include "gl_sysfb.h"
@@ -120,14 +121,24 @@ CCMD(vid_list_sdl_render_drivers)
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
 #ifdef SDL_VIDEO_DRIVER_WAYLAND
-// Sailfish OS's compositor turns a window whose content is landscape and learns that from the surface's buffer
-// transform, as Qt sets it. SDL tells the content orientation only to the Qt surface extension, so with SDL's hint for it
-// set, Raze sets the buffer transform itself, and turns the picture over with the phone, whatever the rotation lock.
+// On Sailfish OS the game is always landscape, in a portrait window that fills the screen, also beside the camera
+// cutout: a wl_shell window (SDL picks it over xdg-shell with SDL_VIDEO_WAYLAND_WL_SHELL set), which the compositor
+// leaves as it is. So Raze turns the picture itself, and the touches and the mouse with it, and follows the phone:
+// which side of it is up comes from Sailfish OS's sensor daemon (sensorfw), whatever the rotation lock. The buffer
+// transform only tells the compositor, as Qt does, where the picture's edges are, for its own messages and gestures.
+// SDL's hint for the content orientation turns it on: landscape starts with the phone's left side up.
+static std::atomic<int> Turned;	// quarters clockwise: 0, 1 (the phone's right side is up) or 3 (its left side)
 using WaylandMarshal = void (*)(void*, uint32_t, ...);
 static constexpr uint32_t SetBufferTransform = 7;	// the opcode of wl_surface.set_buffer_transform
 
-// Sets the transform for the side of the phone that is up, from Sailfish OS's sensor daemon (sensorfw), as long as it runs
-static void FollowPhone(WaylandMarshal marshal, void* surface, int transform)
+static void Turn(WaylandMarshal marshal, void* surface, int turned)
+{
+	Turned = turned;
+	marshal(surface, SetBufferTransform, 4 - turned);	// what Sharan's apps and Qt tell the compositor
+}
+
+// Turns the picture for the side of the phone that is up, as long as Raze runs
+static void FollowPhone(WaylandMarshal marshal, void* surface)
 {
 	// sd-bus from libsystemd, which the phone has
 	void* systemd = dlopen("libsystemd.so.0", RTLD_NOW);
@@ -157,8 +168,8 @@ static void FollowPhone(WaylandMarshal marshal, void* surface, int transform)
 	if (busCall(bus, service, sensor, "local.OrientationSensor", "orientation", nullptr, &reply, "") >= 0) busRead(reply, "(tu)", &time, &side);
 	for (;;)
 	{
-		const int turn = side == 1 ? 3 : side == 2 ? 1 : transform;	// WL_OUTPUT_TRANSFORM_270, _90
-		if (turn != transform) marshal(surface, SetBufferTransform, transform = turn);
+		const int turned = side == 1 ? 3 : side == 2 ? 1 : Turned.load();
+		if (turned != Turned) Turn(marshal, surface, turned);
 		// readings: their number, then for each the time (8 bytes), the side (4) and 4 unused; the newest counts
 		uint8_t readings[4 + 16 * 8];
 		const ssize_t got = recv(fd, readings, sizeof(readings), 0);
@@ -167,22 +178,52 @@ static void FollowPhone(WaylandMarshal marshal, void* surface, int transform)
 	}
 }
 
+// Touches and the mouse as they fall on the turned picture: the window as the game sees it, landscape
+static int SDLCALL TurnInput(void* window, SDL_Event* event)
+{
+	const int turned = Turned;
+	if (turned == 0) return 1;
+	// a point in a window that is w wide: the picture's x and y; a step: the picture's
+	auto point = [turned](auto& x, auto& y, auto w, auto h) { auto ox = x; if (turned == 1) x = y, y = w - ox; else x = h - y, y = ox; };
+	auto step = [turned](auto& x, auto& y) { auto ox = x; if (turned == 1) x = y, y = -ox; else x = -y, y = ox; };
+	int w, h;
+	SDL_GetWindowSize((SDL_Window*)window, &w, &h);
+	switch (event->type)
+	{
+	case SDL_FINGERDOWN:
+	case SDL_FINGERUP:
+	case SDL_FINGERMOTION:
+		point(event->tfinger.x, event->tfinger.y, 1.f, 1.f);
+		step(event->tfinger.dx, event->tfinger.dy);
+		break;
+	case SDL_MOUSEMOTION:
+		point(event->motion.x, event->motion.y, w - 1, h - 1);
+		step(event->motion.xrel, event->motion.yrel);
+		break;
+	case SDL_MOUSEBUTTONDOWN:
+	case SDL_MOUSEBUTTONUP:
+		point(event->button.x, event->button.y, w - 1, h - 1);
+		break;
+	}
+	return 1;
+}
+
 static void SetWaylandContentOrientation(SDL_Window* window)
 {
 	const char* orientation = SDL_GetHint(SDL_HINT_QTWAYLAND_CONTENT_ORIENTATION);
 	if (orientation == nullptr) return;
-	// WL_OUTPUT_TRANSFORM_270 and _90, which Qt uses for these on a portrait screen
-	const int transform = !strcmp(orientation, "landscape") ? 3 : !strcmp(orientation, "inverted-landscape") ? 1 : 0;
+	const int turned = !strcmp(orientation, "landscape") ? 3 : !strcmp(orientation, "inverted-landscape") ? 1 : 0;
 	SDL_SysWMinfo info;
 	SDL_VERSION(&info.version);
-	if (transform == 0 || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WAYLAND) return;
+	if (turned == 0 || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WAYLAND) return;
 	// SDL has loaded libwayland-client already
 	void* wayland = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
 	auto marshal = wayland ? (WaylandMarshal)dlsym(wayland, "wl_proxy_marshal") : nullptr;
 	if (marshal == nullptr) return;
-	marshal(info.info.wl.surface, SetBufferTransform, transform);
+	Turn(marshal, info.info.wl.surface, turned);
+	SDL_SetEventFilter(TurnInput, window);
 	// The thread keeps the window's surface, so this window must stay for the whole run, as it does on Sailfish OS
-	std::thread(FollowPhone, marshal, (void*)info.info.wl.surface, transform).detach();
+	std::thread(FollowPhone, marshal, (void*)info.info.wl.surface).detach();
 }
 #endif
 
@@ -680,16 +721,25 @@ SystemGLFrameBuffer::~SystemGLFrameBuffer ()
 
 int SystemGLFrameBuffer::GetClientWidth()
 {
-	int width = 0;
-	SDL_GL_GetDrawableSize(Priv::window, &width, nullptr);
-	return width;
+	int width = 0, height = 0;
+	SDL_GL_GetDrawableSize(Priv::window, &width, &height);
+	return Turned() ? height : width;
 }
 
 int SystemGLFrameBuffer::GetClientHeight()
 {
-	int height = 0;
-	SDL_GL_GetDrawableSize(Priv::window, nullptr, &height);
-	return height;
+	int width = 0, height = 0;
+	SDL_GL_GetDrawableSize(Priv::window, &width, &height);
+	return Turned() ? width : height;
+}
+
+int SystemGLFrameBuffer::Turned()
+{
+#ifdef SDL_VIDEO_DRIVER_WAYLAND
+	return ::Turned;
+#else
+	return 0;
+#endif
 }
 
 void SystemGLFrameBuffer::SetVSync( bool vsync )
