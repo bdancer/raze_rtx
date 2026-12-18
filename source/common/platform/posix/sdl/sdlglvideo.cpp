@@ -447,6 +447,8 @@ bool I_CreateVulkanSurface(VkInstance instance, VkSurfaceKHR *surface)
 
 SDLVideo::SDLVideo ()
 {
+	// fingers are handled by the touch controls, so SDL must not turn them into mouse clicks and moves as well
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 	if (SDL_Init(SDL_INIT_VIDEO) < 0)
 	{
 		fprintf(stderr, "Video initialization failed: %s\n", SDL_GetError());

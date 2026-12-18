@@ -44,6 +44,7 @@
 #include "keydef.h"
 #include "i_interface.h"
 #include "engineerrors.h"
+#include "touchcontrols.h"
 #include "i_interface.h"
 
 
@@ -236,6 +237,7 @@ void MessagePump (const SDL_Event &sev)
 	case SDL_WINDOWEVENT:
 		extern void ProcessSDLWindowEvent(const SDL_WindowEvent &);
 		ProcessSDLWindowEvent(sev.window);
+		if (sev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) Touch_Release();
 		break;
 
 	case SDL_MOUSEBUTTONDOWN:
@@ -361,6 +363,12 @@ void MessagePump (const SDL_Event &sev)
 
 	case SDL_KEYDOWN:
 	case SDL_KEYUP:
+		// a keyboard hides the touch controls; not the phone's own keys
+		if (sev.type == SDL_KEYDOWN && sev.key.keysym.sym != SDLK_VOLUMEUP && sev.key.keysym.sym != SDLK_VOLUMEDOWN &&
+			sev.key.keysym.sym != SDLK_AUDIOMUTE && sev.key.keysym.sym != SDLK_POWER)
+		{
+			Touch_Hide();
+		}
 		if (!GUICapture)
 		{
 			if (sev.key.repeat)
@@ -459,8 +467,23 @@ void MessagePump (const SDL_Event &sev)
 		}
 		break;
 
+	case SDL_FINGERDOWN:
+	case SDL_FINGERMOTION:
+	case SDL_FINGERUP:
+		if (sev.tfinger.touchId != SDL_MOUSE_TOUCHID)
+		{
+			const int type = sev.type == SDL_FINGERDOWN ? TOUCH_DOWN : sev.type == SDL_FINGERUP ? TOUCH_UP : TOUCH_MOVE;
+			Touch_Finger(type, sev.tfinger.fingerId, sev.tfinger.x, sev.tfinger.y);
+		}
+		break;
+
+	case SDL_CONTROLLERBUTTONDOWN:
+		Touch_Hide();
+		break;
+
 	case SDL_JOYBUTTONDOWN:
 	case SDL_JOYBUTTONUP:
+		if (sev.type == SDL_JOYBUTTONDOWN) Touch_Hide();
 		event.type = sev.type == SDL_JOYBUTTONDOWN ? EV_KeyDown : EV_KeyUp;
 		event.data1 = KEY_FIRSTJOYBUTTON + sev.jbutton.button;
 		if(event.data1 != 0)
