@@ -11,4 +11,5 @@ export SDL_VIDEO_WAYLAND_WL_SHELL=1
 # the game is always landscape, with the phone's top on either side, whatever the rotation lock (see sdlglvideo.cpp)
 export SDL_QTWAYLAND_CONTENT_ORIENTATION=landscape
 cd "$(dirname "$grp")" || exit 1
-exec "$here/raze" -config "$here/raze.ini" -iwad "$(basename "$grp")" -nosetup "$@"
+# by its whole path: Raze then adds its folder too and finds the files the game lists whatever their case (blood.ini, sounds.rff)
+exec "$here/raze" -config "$here/raze.ini" -iwad "$(pwd)/$(basename "$grp")" -nosetup "$@"
