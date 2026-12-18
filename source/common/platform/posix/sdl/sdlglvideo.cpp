@@ -159,10 +159,11 @@ static void FollowPhone(WaylandMarshal marshal, void* surface, int transform)
 	{
 		const int turn = side == 1 ? 3 : side == 2 ? 1 : transform;	// WL_OUTPUT_TRANSFORM_270, _90
 		if (turn != transform) marshal(surface, SetBufferTransform, transform = turn);
-		// a reading: their number (1), then PoseData: a 64-bit time and the side
-		uint8_t frame[4 + 16];
-		if (recv(fd, frame, sizeof(frame), MSG_WAITALL) != sizeof(frame)) return;
-		memcpy(&side, frame + 12, sizeof(side));
+		// readings: their number, then for each the time (8 bytes), the side (4) and 4 unused; the newest counts
+		uint8_t readings[4 + 16 * 8];
+		const ssize_t got = recv(fd, readings, sizeof(readings), 0);
+		if (got <= 0) return;
+		if (got >= 4 + 16) memcpy(&side, readings + 4 + (got - 4) / 16 * 16 - 8, sizeof(side));
 	}
 }
 
