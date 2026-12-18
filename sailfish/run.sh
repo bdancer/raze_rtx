@@ -6,5 +6,7 @@ grp=${1:?usage: run.sh <path to DUKE3D.GRP> [more Raze arguments]}
 shift
 export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export SDL_VIDEODRIVER=wayland
+# Sailfish OS turns the window: the game is always landscape, whatever the phone's rotation lock
+export SDL_QTWAYLAND_CONTENT_ORIENTATION=landscape
 cd "$(dirname "$grp")" || exit 1
 exec "$here/raze" -config "$here/raze.ini" -iwad "$(basename "$grp")" -nosetup -map E1L1 "$@"

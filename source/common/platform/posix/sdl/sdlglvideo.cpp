@@ -44,6 +44,9 @@
 #include "c_dispatch.h"
 #include "printf.h"
 
+#include <SDL_syswm.h>
+#include <dlfcn.h>
+
 #include "hardware.h"
 #include "gl_sysfb.h"
 #include "gl_system.h"
@@ -111,6 +114,25 @@ CCMD(vid_list_sdl_render_drivers)
 }
 
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
+
+#ifdef SDL_VIDEO_DRIVER_WAYLAND
+// Sailfish OS's compositor turns a window whose content is landscape and learns that from the surface's buffer
+// transform, as Qt sets it. SDL tells the content orientation only to the Qt surface extension, so its hint goes here too.
+static void SetWaylandContentOrientation(SDL_Window* window)
+{
+	const char* orientation = SDL_GetHint(SDL_HINT_QTWAYLAND_CONTENT_ORIENTATION);
+	if (orientation == nullptr) return;
+	// WL_OUTPUT_TRANSFORM_270 and _90, which Qt uses for these on a portrait screen
+	const int transform = !strcmp(orientation, "landscape") ? 3 : !strcmp(orientation, "inverted-landscape") ? 1 : 0;
+	SDL_SysWMinfo info;
+	SDL_VERSION(&info.version);
+	if (transform == 0 || !SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WAYLAND) return;
+	// SDL has loaded libwayland-client already
+	void* wayland = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
+	auto marshal = wayland ? (void (*)(void*, uint32_t, ...))dlsym(wayland, "wl_proxy_marshal") : nullptr;
+	if (marshal) marshal(info.info.wl.surface, 7, transform);	// wl_surface.set_buffer_transform
+}
+#endif
 
 namespace Priv
 {
@@ -180,6 +202,9 @@ namespace Priv
 			SDL_SetWindowMinimumSize(Priv::window, VID_MIN_WIDTH, VID_MIN_HEIGHT);
 			// Tell SDL to start sending text input on Wayland.
 			if (strncasecmp(SDL_GetCurrentVideoDriver(), "wayland", 7) == 0) SDL_StartTextInput();
+#ifdef SDL_VIDEO_DRIVER_WAYLAND
+			SetWaylandContentOrientation(Priv::window);
+#endif
 		}
 	}
 
