@@ -1,0 +1,18 @@
+# Cross-compiling for Sailfish OS on aarch64 with the Sailfish SDK's compilers and its aarch64 target as the sysroot
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_SYSROOT /sdk/aarch64)
+set(CMAKE_C_COMPILER /opt/cross/bin/aarch64-meego-linux-gnu-gcc)
+set(CMAKE_CXX_COMPILER /opt/cross/bin/aarch64-meego-linux-gnu-g++)
+set(CMAKE_C_FLAGS_INIT "-B/opt/cross/bin/aarch64-meego-linux-gnu-")
+set(CMAKE_CXX_FLAGS_INIT "-B/opt/cross/bin/aarch64-meego-linux-gnu-")
+set(CMAKE_INSTALL_LIBDIR lib64 CACHE STRING "")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(ENV{PKG_CONFIG_SYSROOT_DIR} /sdk/aarch64)
+set(ENV{PKG_CONFIG_LIBDIR} /sdk/aarch64/usr/lib64/pkgconfig:/sdk/aarch64/usr/share/pkgconfig)
+# the linker finds the libraries that libraries need in the sysroot
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,-rpath-link,/sdk/aarch64/usr/lib64 -Wl,-rpath-link,/sdk/aarch64/lib64")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,-rpath-link,/sdk/aarch64/usr/lib64 -Wl,-rpath-link,/sdk/aarch64/lib64")
