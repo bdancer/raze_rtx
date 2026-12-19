@@ -32,6 +32,7 @@
 
 #include "d3d12_raytrace.h"
 #include "skyboxtexture.h"
+#include "filesystem.h"
 #include "hw_surfaceid.h"
 #include "d3d12_renderdevice.h"
 #include "d3d12_dlss.h"
@@ -1070,6 +1071,10 @@ void D3D12Raytracer::SetSkyBox(FSkyBox* box, float turn)
 	extern const char* RTXCurrentMapLabel();
 	const char* label = RTXCurrentMapLabel();
 	if (box->Is3Face() || mSkyBoxMap.Compare(label) == 0) return;
+	// Only the pack's: World Tour has boxes of its own, and without the pack the
+	// rtx/sky*.pfm made for this renderer stay.
+	const char* file = fileSystem.GetFileFullName(box->faces[0]->GetSourceLump(), false);
+	if (!file || strnicmp(file, "highres/", 8) != 0) return;
 	mSkyBoxMap = label;
 	mSkyBox = box;
 	mSkyBoxTurn = turn;
