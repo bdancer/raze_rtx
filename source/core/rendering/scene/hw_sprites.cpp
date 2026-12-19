@@ -927,7 +927,8 @@ bool QueueHudModel(double sx, double sy, double sz, double a, FTextureID texid, 
 	if (!TileModel(texid, pal, &md)) return false;
 	// The weapon's other tiles have no place of their own: the chaingun's flash
 	// is drawn behind the sprite, and would be in front of the model.
-	if (!hud) return md->hud;
+	// A sprite only its mirror image has a place for (half the scuba mask) stays.
+	if (!hud) return md->hud && !modelManager.GetHud(texid, !flipped);
 	if (hud->flags & HUDFLAG_HIDE) return true;
 
 	if (dastat & RS_TOPLEFT)
