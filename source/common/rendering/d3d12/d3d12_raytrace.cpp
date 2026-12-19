@@ -1608,7 +1608,11 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 		mSkyHdriTried = false;
 		// A map with no sky must not inherit the last one's picture.
 		if (mSkyKeyMap.Compare(label) != 0) mSkyBackgroundKey = "";
-		if (mSkyBoxMap.Compare(label) != 0) mSkyBox = nullptr;
+		if (mSkyBoxMap.Compare(label) != 0)
+		{
+			mSkyBox = nullptr;
+			mSkyBoxMap = "";	// so that coming back to that map finds its box again
+		}
 	}
 	// Switched per level (d3d12_rt_sky_hdri): a level whose sky picture matches
 	// the skyline's fingerprint but is not meant to look like it (another
