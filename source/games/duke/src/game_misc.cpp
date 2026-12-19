@@ -441,17 +441,24 @@ void GameInterface::GetTouchHudInfo(TouchHudInfo& info)
 {
 	static const char* const weapons[] = { "Mighty Foot", "Pistol", "Shotgun", "Ripper", "RPG", "Pipe Bomb", "Shrinker",
 		"Devastator", "Tripbomb", "Freezethrower", "Detonator", "Expander", "Incinerator" };
+	// Redneck Rampage and Rides Again, as their pickup messages name them
+	static const char* const rrWeapons[] = { "Crowbar", "Revolver", "Scattergun", "Rifle", "Dynamite", "Crossbow", "Ripsaw",
+		"Alien Arm Gun", "Powder Keg", "Teat Gun", "Dynamite", "Ripsaw", "Bowling Ball", "Motorcycle", "Swamp Buggy",
+		"Slingblade", "Crossbow" };
 	static const char* const items[] = { "", "Medkit", "Steroids", "Holoduke", "Jetpack", "Night Vision", "Scuba Gear", "Boots" };
 
 	const auto p = getPlayer(screenpeek);
 	const auto pact = p->GetActor();
 	if (pact == nullptr || !pact->insector()) return;
 
-	// names only for Duke Nukem 3D itself; the other games on this engine have other weapons and items
+	// names for Duke Nukem 3D and Redneck Rampage; NAM and WWII GI have other weapons and items
 	const bool duke = isDuke() && !isNamWW2GI();
 	int weapon = p->curr_weapon;
 	if (duke && weapon >= 0 && weapon < (int)countof(weapons)) info.weapon = weapons[weapon];
+	if (isRR() && weapon >= 0 && weapon < (int)countof(rrWeapons)) info.weapon = rrWeapons[weapon];
+	// the thrown dynamite and the detonator count the ammo of what they set off, as the status bars show it
 	if (!isRR() && weapon == HANDREMOTE_WEAPON) weapon = HANDBOMB_WEAPON;
+	if (isRR() && weapon == THROWINGDYNAMITE_WEAPON) weapon = DYNAMITE_WEAPON;
 	if (weapon > KNEE_WEAPON && weapon < MAX_WEAPONS) info.ammo = p->ammo_amount[weapon];
 
 	if (!isRR() && p->inven_icon > ICON_NONE && p->inven_icon < ICON_MAX)

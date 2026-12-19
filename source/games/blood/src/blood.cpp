@@ -787,4 +787,25 @@ DEFINE_ACTION_FUNCTION_NATIVE(_BloodPlayer, powerupCheck, powerupCheck)
 	ACTION_RETURN_INT(powerupCheck(self, pwup));
 }
 
+//---------------------------------------------------------------------------
+//
+// for the touch controls: the weapon and its ammo, as the status bar counts it (sbar.zs)
+//
+//---------------------------------------------------------------------------
+
+void GameInterface::GetTouchHudInfo(TouchHudInfo& info)
+{
+	static const char* const weapons[] = { "", "Pitchfork", "Flare Pistol", "Sawed-Off", "Tommy Gun", "Napalm Launcher",
+		"Dynamite", "Spray Can", "Tesla Cannon", "Life Leech", "Voodoo Doll", "Proximity Bomb", "Remote Bomb", "Beast" };
+	static_assert(countof(weapons) == kWeapMax);
+
+	const auto pPlayer = getPlayer(gViewIndex);
+	if (pPlayer == nullptr || pPlayer->GetActor() == nullptr) return;
+	const int weapon = pPlayer->curWeapon;
+	if (weapon > kWeapNone && weapon < kWeapMax) info.weapon = weapons[weapon];
+	const int ammo = pPlayer->weaponAmmo;
+	if (weapon != kWeapNone && ammo >= 0 && ammo < (int)countof(pPlayer->ammoCount))
+		info.ammo = ammo == 6 ? pPlayer->ammoCount[ammo] / 10 : pPlayer->ammoCount[ammo];
+}
+
 END_BLD_NS
