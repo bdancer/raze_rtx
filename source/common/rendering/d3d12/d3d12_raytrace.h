@@ -332,6 +332,7 @@ public:
 	void SetSceneViewpoint(const HWViewpointUniforms& vp);
 	bool HasSceneViewpoint() const { return mHasViewpoint; }
 	void SetSkyTexture(int srvSlot, FTexture* tex);
+	void SetSkyBox(class FSkyBox* box, float turn);	// the High Resolution Pack's skies: six pictures around the viewer
 	// Size in texels of the original tile of the next CaptureDraw (tri-planar mapping).
 	float mDrawTileSize[2] = { 64.0f, 64.0f };
 	void CaptureDraw(const void* vertices, size_t stride, size_t posOffset, size_t uvOffset,
@@ -835,6 +836,9 @@ private:
 	// Angeles skyline - and belongs only on levels that show it.
 	FString mSkyBackgroundKey;
 	FString mSkyKeyMap;				// the map the fingerprint was taken on
+	class FSkyBox* mSkyBox = nullptr;	// this level's, or null; goes before any rtx/sky*.pfm
+	float mSkyBoxTurn = 0;
+	FString mSkyBoxMap;
 
 	// ---- editor state ----
 	std::unordered_map<std::string, RTXMaterialOverride> mOverrides;

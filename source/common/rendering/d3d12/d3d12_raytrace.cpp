@@ -31,6 +31,7 @@
 #include "hwrenderer/data/hw_renderstate.h"
 
 #include "d3d12_raytrace.h"
+#include "skyboxtexture.h"
 #include "hw_surfaceid.h"
 #include "d3d12_renderdevice.h"
 #include "d3d12_dlss.h"
@@ -1062,6 +1063,94 @@ static FString SkyFingerprint(FTexture* tex)
 	return key;
 }
 
+// Called by the sky portal, before it draws the box. Like the sky texture
+// below: the first one seen in a map is the map's.
+void D3D12Raytracer::SetSkyBox(FSkyBox* box, float turn)
+{
+	extern const char* RTXCurrentMapLabel();
+	const char* label = RTXCurrentMapLabel();
+	if (box->Is3Face() || mSkyBoxMap.Compare(label) == 0) return;
+	mSkyBoxMap = label;
+	mSkyBox = box;
+	mSkyBoxTurn = turn;
+	mSkyHdriTried = false;
+}
+
+void RTXSetSkyBox(FSkyBox* box, float turn)
+{
+	auto device = D3D12RenderDevice::Instance();
+	if (device && device->RTActive()) device->GetRaytracer()->SetSkyBox(box, turn);
+}
+
+// The six faces as one equirect picture, rows bottom to top like a PFM. The
+// path tracer looks a sky up by direction, and knew only the first face.
+// Which way each face lies is FSkyVertexBuffer::CreateDome and RenderBox.
+static void BakeSkyBox(const FSkyBox* box, float turn, std::vector<float>& rgb, int& w, int& h)
+{
+	w = 4096; h = 2048;
+	rgb.assign((size_t)w * h * 3, 0.0f);
+	float linear[256];
+	for (int i = 0; i < 256; i++)
+	{
+		const float c = i / 255.0f;
+		linear[i] = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+	}
+	FTextureBuffer face[6];
+	double sum = 0, pixels = 0;
+	for (int i = 0; i < 6; i++)
+	{
+		if (!box->faces[i]) continue;
+		face[i] = box->faces[i]->GetTexture()->CreateTexBuffer(0, CTF_ProcessData);
+		if (!face[i].mBuffer || i >= 4) continue;
+		const size_t n = (size_t)face[i].mWidth * face[i].mHeight;
+		for (size_t k = 0; k < n; k++)
+		{
+			const uint8_t* p = face[i].mBuffer + k * 4;		// BGRA
+			sum += 0.2126 * linear[p[2]] + 0.7152 * linear[p[1]] + 0.0722 * linear[p[0]];
+		}
+		pixels += (double)n;
+	}
+	// A dark sky with lights in it: the lights are made as strong as lights, the
+	// way tools/make_sky_hdri.py does it. Not a day sky's bright clouds.
+	const bool night = pixels > 0 && sum / pixels < 0.1;
+
+	const float a = (-180.0f + turn) * (3.14159265f / 180.0f), ca = cosf(a), sa = sinf(a);
+	for (int y = 0; y < h; y++)
+	{
+		const float theta = (h - 1 - y + 0.5f) * 3.14159265f / h, st = sinf(theta), dy = cosf(theta);
+		for (int x = 0; x < w; x++)
+		{
+			const float phi = ((x + 0.5f) / w - 0.5f) * 6.2831853f;
+			const float wx = sinf(phi) * st, wz = cosf(phi) * st;
+			const float dx = wx * ca - wz * sa, dz = wx * sa + wz * ca;		// the box's own turn undone
+			const float ax = fabsf(dx), ay = fabsf(dy), az = fabsf(dz);
+			int f;
+			float u, v;		// -1..1 across the face
+			if (ay >= ax && ay >= az) { f = dy > 0 ? 4 : 5; u = -dx / ay; v = (dy > 0 && box->GetSkyFlip() ? -dz : dz) / ay; }
+			else if (az >= ax) { f = dz < 0 ? 0 : 2; u = (dz < 0 ? -dx : dx) / az; v = -dy / az; }
+			else { f = dx < 0 ? 1 : 3; u = (dx < 0 ? dz : -dz) / ax; v = -dy / ax; }
+			const auto& b = face[f];
+			if (!b.mBuffer) continue;
+			const float px = std::clamp((u * 0.5f + 0.5f) * b.mWidth - 0.5f, 0.0f, b.mWidth - 1.0f);
+			const float py = std::clamp((v * 0.5f + 0.5f) * b.mHeight - 0.5f, 0.0f, b.mHeight - 1.0f);
+			const int x0 = (int)px, y0 = (int)py, x1 = (std::min)(x0 + 1, b.mWidth - 1), y1 = (std::min)(y0 + 1, b.mHeight - 1);
+			const float fx = px - x0, fy = py - y0;
+			float* out = &rgb[((size_t)y * w + x) * 3];
+			for (int c = 0; c < 3; c++)
+			{
+				auto at = [&](int tx, int ty) { return linear[b.mBuffer[((size_t)ty * b.mWidth + tx) * 4 + 2 - c]]; };
+				out[c] = (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) + (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy;
+			}
+			if (night)
+			{
+				float t = std::clamp((0.2126f * out[0] + 0.7152f * out[1] + 0.0722f * out[2] - 0.3f) / 0.7f, 0.0f, 1.0f);
+				t = 1.0f + t * t * (3.0f - 2.0f * t) * 11.0f;
+				for (int c = 0; c < 3; c++) out[c] *= t;
+			}
+		}
+	}
+}
+
 void D3D12Raytracer::SetSkyTexture(int srvSlot, FTexture* tex)
 {
 	if (mSkyTexSlot < 0) mSkyTexSlot = srvSlot;
@@ -1519,6 +1608,7 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 		mSkyHdriTried = false;
 		// A map with no sky must not inherit the last one's picture.
 		if (mSkyKeyMap.Compare(label) != 0) mSkyBackgroundKey = "";
+		if (mSkyBoxMap.Compare(label) != 0) mSkyBox = nullptr;
 	}
 	// Switched per level (d3d12_rt_sky_hdri): a level whose sky picture matches
 	// the skyline's fingerprint but is not meant to look like it (another
@@ -1541,9 +1631,13 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 	//   rtx/sky_E1.pfm     this episode
 	//   rtx/sky.pfm        levels whose sky picture is listed, by fingerprint,
 	//                      in rtx/sky_backgrounds.txt
+	//
+	// None of them when the High Resolution Pack has a sky for it: that one is
+	// shown (the user's choice, 2026-12-19).
 	auto exists = [](const FString& p) { FILE* t = fopen(p.GetChars(), "rb"); if (t) fclose(t); return t != nullptr; };
 	FString path;
-	if (label.IsNotEmpty())
+	if (mSkyBox) path.Format("sky box %p, turned %g", mSkyBox, mSkyBoxTurn);
+	else if (label.IsNotEmpty())
 	{
 		path.Format("%srtx/sky_%s.pfm", progdir.GetChars(), label.GetChars());
 		if (!exists(path))
@@ -1572,7 +1666,7 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 		else Printf("RT: no HDRI for this level's sky (background %s): drawing the game's own sky. "
 			"List it in rtx/sky_backgrounds.txt to use rtx/sky.pfm here.\n", mSkyBackgroundKey.GetChars());
 	}
-	if (!d3d12_rt_sky_hdri) path = "";
+	if (!d3d12_rt_sky_hdri && !mSkyBox) path = "";
 	if (path.Compare(mSkyHdriPath) == 0) return;	// already showing it, or still none
 
 	// Whatever was loaded belonged to another level.
@@ -1587,10 +1681,15 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 	mSkyHdriPath = "";
 	if (path.IsEmpty()) return;
 
+	int w = 0, h = 0;
+	std::vector<float> rgb;
+	const double started = I_msTimeF();
+	if (mSkyBox) BakeSkyBox(mSkyBox, mSkyBoxTurn, rgb, w, h);
+	else
+	{
 	FILE* f = fopen(path.GetChars(), "rb");
 	if (!f) return;
 	char header[3] = {};
-	int w = 0, h = 0;
 	float scale = 0;
 	if (fscanf(f, "%2s %d %d %f", header, &w, &h, &scale) != 4 || strcmp(header, "PF") != 0 || w <= 0 || h <= 0 || w > 16384 || h > 16384)
 	{
@@ -1600,7 +1699,7 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 	}
 	fgetc(f);	// single whitespace after the scale
 
-	std::vector<float> rgb((size_t)w * h * 3);
+	rgb.resize((size_t)w * h * 3);
 	if (fread(rgb.data(), sizeof(float), rgb.size(), f) != rgb.size())
 	{
 		fclose(f);
@@ -1608,6 +1707,7 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 		return;
 	}
 	fclose(f);
+	}
 
 	// PFM stores rows bottom-to-top; expand to RGBA float, flipped.
 	std::vector<float> rgba((size_t)w * h * 4);
@@ -1635,7 +1735,7 @@ void D3D12Raytracer::TryLoadSkyHDRI()
 	mDevice->GetDevice()->CreateShaderResourceView(mSkyHdri.Get(), &srv, mDevice->SrvCpuHandle(mSkyHdriSlot));
 	mDevice->MirrorSrvToGpuHeap(mSkyHdriSlot);
 	mSkyHdriPath = path;
-	Printf("RT: loaded equirect sky HDRI (%dx%d) from %s\n", w, h, path.GetChars());
+	Printf("RT: loaded equirect sky HDRI (%dx%d) from %s in %.0f ms\n", w, h, path.GetChars(), I_msTimeF() - started);
 }
 
 void D3D12Raytracer::SetSceneViewpoint(const HWViewpointUniforms& vp)
