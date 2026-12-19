@@ -256,8 +256,25 @@ void WriteSavePic(FileWriter* file, int width, int height)
 	writingsavepic = false;
 }
 
+#ifdef _WIN32
+bool RTXWantsGlobalGeometry();
+#endif
+
 void RenderToSavePic(FRenderViewpoint& vp, FileWriter* file, int width, int height)
 {
+#ifdef _WIN32
+	// Not with the path tracer: an autosave comes between two frames, and DLSS
+	// crashed on being run there. D3D12 cannot read the picture back either, so
+	// nothing is lost.
+	// ponytail: black save pictures, until D3D12 gets a CopyScreenToBuffer.
+	if (RTXWantsGlobalGeometry())
+	{
+		TArray<uint8_t> black(width * height * 3, true);
+		memset(black.Data(), 0, black.Size());
+		DoWriteSavePic(file, black.Data(), width, height, false);
+		return;
+	}
+#endif
 	IntRect bounds;
 	bounds.left = 0;
 	bounds.top = 0;
