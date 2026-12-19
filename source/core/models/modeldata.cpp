@@ -137,11 +137,8 @@ int ModelManager::DefineHud(int modelid, int tilex, FVector3 add, int angadd, in
     if ((unsigned)modelid >= modelDescs.Size()) return -1;
     if ((unsigned)tilex >= (unsigned)MAXTILES) return -1;
 
-    auto mdesc = &modelDescs[modelid];
-    auto model = Models[mdesc->modelID];
-    
-    // not implemented yet
-
+    modelDescs[modelid].hud = true;
+    hudMap.Insert(tilex * 2 + !!(flags & HUDFLAG_FLIPPED), { add, angadd, flags, fov });
     return 0;
 }
 
@@ -154,6 +151,8 @@ int ModelManager::UndefineTile(int tile)
     {
         frameMap.Remove(FrameMapKey(tile, i));
     }
+    hudMap.Remove(tile * 2);
+    hudMap.Remove(tile * 2 + 1);
     return 0;
 }
 
@@ -164,6 +163,13 @@ ModelTileFrame* ModelManager::GetModel(FTextureID texid, int pal)
     if (tile < 0 || tile > maxarttile) return nullptr;
     auto p = pal > 0 ? frameMap.CheckKey(FrameMapKey(tile, pal)) : nullptr;
     return p ? p : frameMap.CheckKey(FrameMapKey(tile, 0));
+}
+
+ModelHud* ModelManager::GetHud(FTextureID texid, bool flipped)
+{
+    const int tile = texid.GetIndex() - firstarttile;
+    if (tile < 0 || tile > maxarttile) return nullptr;
+    return hudMap.CheckKey(tile * 2 + flipped);
 }
 
 int ModelManager::UndefineModel(int modelid)

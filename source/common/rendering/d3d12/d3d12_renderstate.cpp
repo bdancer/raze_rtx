@@ -546,7 +546,7 @@ bool D3D12RenderState::CaptureSceneDraw(int dt, int index, int count)
 	rt->CaptureDraw(vertices, fmt.stride, fmt.posOffset, fmt.uvOffset, dt, index, count, material, shade,
 		matName.GetChars(), &mStreamData.uVertexNormal.X, mSpriteDraw != 0,
 		mSpriteIsViewOwner != 0, mSurfaceId, mSpriteClass, mSpriteOwner,
-		mModelDraw ? mModelDraw->normals : nullptr, modelEmitters);
+		mModelDraw ? mModelDraw->normals : nullptr, modelEmitters, mModelDraw && mModelDraw->hud);
 	return true;
 }
 

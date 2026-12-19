@@ -54,6 +54,7 @@
 #include "palette.h"
 #include "i_time.h"
 #include "gamefuncs.h"
+#include "gamehud.h"
 
 //==========================================================================
 //
@@ -602,14 +603,30 @@ CVARD(Bool, hw_models_unseen, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "pose mod
 CVARD(Float, hw_models_light_distance, 2048.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "a glowing model stays a model, seen or not, only this close (map units); 0 = everywhere")
 CVARD(Float, hw_models_distance, 1024.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "draw HD-pack models only this close (map units), sprites beyond; 0 = everywhere")
 
-static void ModelAnimFrames(const ModelDescriptor& md, const ModelTileFrame& pt, DCoreActor* actor, int& f0, int& f1, float& inter)
+static const ModelAnimation* ModelAnimAt(const ModelDescriptor& md, int framenum)
+{
+	for (auto& a : md.anims)
+		if (a.startframe == framenum) return a.fpssc > 0 && a.endframe >= a.startframe ? &a : nullptr;
+	return nullptr;
+}
+
+static void ModelAnimFrames(const ModelAnimation& anim, uint32_t elapsed, int& f0, int& f1, float& inter)
+{
+	const int64_t len = int64_t(anim.endframe + 1 - anim.startframe) << 16;
+	int64_t t = int64_t(elapsed) * anim.fpssc;			// 16.16 frames
+	if (anim.flags & 1) t = min(t, len - 65536);		// one-shot: hold the last frame
+	else t %= len;
+	f0 = anim.startframe + int(t >> 16);
+	f1 = f0 < anim.endframe ? f0 + 1 : ((anim.flags & 1) ? f0 : anim.startframe);
+	inter = float(t & 65535) / 65536.f;
+}
+
+static void ActorAnimFrames(const ModelDescriptor& md, const ModelTileFrame& pt, DCoreActor* actor, int& f0, int& f1, float& inter)
 {
 	f0 = f1 = pt.framenum;
 	inter = 0;
-	const ModelAnimation* anim = nullptr;
-	for (auto& a : md.anims)
-		if (a.startframe == pt.framenum) { anim = &a; break; }
-	if (!anim || !actor || anim->fpssc <= 0 || anim->endframe < anim->startframe) return;
+	const ModelAnimation* anim = ModelAnimAt(md, pt.framenum);
+	if (!anim || !actor) return;
 
 	const uint32_t now = (uint32_t)I_msTime();
 	if (actor->sprext.mdanimcur != anim->startframe)
@@ -618,13 +635,7 @@ static void ModelAnimFrames(const ModelDescriptor& md, const ModelTileFrame& pt,
 		actor->sprext.mdanimtims = now;
 	}
 	if (actor->sprext.renderflags & SPREXT_NOMDANIM) return;
-	const int64_t len = int64_t(anim->endframe + 1 - anim->startframe) << 16;
-	int64_t t = int64_t(uint32_t(now - actor->sprext.mdanimtims)) * anim->fpssc;	// 16.16 frames
-	if (anim->flags & 1) t = min(t, len - 65536);		// one-shot: hold the last frame
-	else t %= len;
-	f0 = anim->startframe + int(t >> 16);
-	f1 = f0 < anim->endframe ? f0 + 1 : ((anim->flags & 1) ? f0 : anim->startframe);
-	inter = float(t & 65535) / 65536.f;
+	ModelAnimFrames(*anim, now - actor->sprext.mdanimtims, f0, f1, inter);
 }
 
 // EDuke32's mdloadskin priorities: this palette before palette 0, this skin
@@ -654,9 +665,9 @@ static FGameTexture* ModelSkin(const ModelDescriptor& md, int pal, int skinnum, 
 	return best ? TexMan.GetGameTexture(best->texture, true) : nullptr;
 }
 
-static FMD3Model* SpriteModel(const tspritetype* spr, ModelDescriptor** desc = nullptr, ModelTileFrame** frame = nullptr)
+static FMD3Model* TileModel(FTextureID tile, int pal, ModelDescriptor** desc = nullptr, ModelTileFrame** frame = nullptr)
 {
-	auto pt = modelManager.GetModel(spr->spritetexture(), spr->pal);
+	auto pt = modelManager.GetModel(tile, pal);
 	if (!pt || (unsigned)pt->modelid >= modelManager.modelDescs.Size()) return nullptr;
 	auto& md = modelManager.modelDescs[pt->modelid];
 	if (md.deleted || md.modelID >= Models.Size()) return nullptr;
@@ -706,7 +717,7 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, tspritetype* spr, sectortype* sector
 	// Posed into the stream buffer at draw time, which only works while it stays mapped.
 	if (!screen->BuffersArePersistent()) return false;
 	if ((spr->cstat & CSTAT_SPRITE_ALIGNMENT_MASK) == CSTAT_SPRITE_ALIGNMENT_FLOOR) return false;
-	if (!spr->ownerActor || !SpriteModel(spr)) return false;
+	if (!spr->ownerActor || !TileModel(spr->spritetexture(), spr->pal)) return false;
 
 	Sprite = spr;
 	texture = nullptr;
@@ -752,22 +763,93 @@ bool HWSprite::ProcessModel(HWDrawInfo* di, tspritetype* spr, sectortype* sector
 	return true;
 }
 
+// Where a model's space (x forward, y left, z up) lands in the renderer's
+// (x, up, -y): one vector per axis, and its origin.
+struct ModelPlace { FVector3 x, y, z, origin; };
+
+static void DrawMD3(FRenderState& state, FMD3Model* mdl, const ModelDescriptor& md, const ModelTileFrame& pt, int pal,
+	FGameTexture* tile, int f0, int f1, float inter, const ModelPlace& at, bool hud = false, bool flipped = false)
+{
+	const int numFrames = (int)mdl->Frames.Size();
+	if (f0 >= numFrames) f0 = pt.framenum;
+	if (f1 >= numFrames) f1 = f0;
+
+	// Normals take the inverse of the scale, which is not uniform. Their length
+	// does not matter: packing divides by it.
+	FVector3 nx = at.y ^ at.z, ny = at.z ^ at.x, nz = at.x ^ at.y;
+	if ((nx | at.x) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+
+	static TArray<FVector3> pos;
+	static TArray<uint32_t> packed, triNormals;
+	static TArray<FFlatVertex> verts;
+	state.SetNormal(0, 0, 0);
+
+	for (unsigned si = 0; si < mdl->Surfaces.Size(); si++)
+	{
+		auto& s = mdl->Surfaces[si];
+		if (s.numTriangles == 0 || s.numVertices == 0 || s.Vertices.Size() < s.numVertices * (unsigned)numFrames) continue;
+		FGameTexture* skin = ModelSkin(md, pal, pt.skinnum, si, false);
+		if (!skin && s.numSkins && s.Skins[0].isValid()) skin = TexMan.GetGameTexture(s.Skins[0], true);
+		if (!skin || !skin->isValid()) continue;
+
+		pos.Resize(s.numVertices);
+		packed.Resize(s.numVertices);
+		const auto* v0 = &s.Vertices[f0 * s.numVertices];
+		const auto* v1 = &s.Vertices[f1 * s.numVertices];
+		for (unsigned i = 0; i < s.numVertices; i++)
+		{
+			const float vx = v0[i].x + (v1[i].x - v0[i].x) * inter;
+			const float vy = v0[i].y + (v1[i].y - v0[i].y) * inter;
+			const float vz = v0[i].z + (v1[i].z - v0[i].z) * inter;
+			pos[i] = at.origin + at.x * vx + at.y * vy + at.z * vz;
+			const FVector3 n = nx * (v0[i].nx + (v1[i].nx - v0[i].nx) * inter)
+				+ ny * (v0[i].ny + (v1[i].ny - v0[i].ny) * inter)
+				+ nz * (v0[i].nz + (v1[i].nz - v0[i].nz) * inter);
+			packed[i] = PackOctNormal(&n.X);
+		}
+
+		const unsigned count = s.numTriangles * 3;
+		verts.Resize(count);
+		triNormals.Resize(count);
+		for (unsigned t = 0; t < s.numTriangles; t++)
+			for (int k = 0; k < 3; k++)
+			{
+				unsigned vi = (unsigned)s.Tris[t].VertIndex[k];
+				if (vi >= s.numVertices) vi = 0;
+				const unsigned o = t * 3 + k;
+				verts[o].Set(pos[vi].X, pos[vi].Y, pos[vi].Z, s.Texcoords[vi].s, s.Texcoords[vi].t);
+				triNormals[o] = packed[vi];
+			}
+
+		auto alloc = screen->mVertexData->AllocVertices(count);
+		memcpy(alloc.first, verts.Data(), count * sizeof(FFlatVertex));
+
+		const FModelDrawInfo info = { verts.Data(), triNormals.Data(), &s, tile, ModelSkin(md, pal, pt.skinnum, si, true), hud };
+		// Each hand has no actor to be known by from frame to frame (for its motion).
+		if (hud) state.SetSpriteClass(nullptr, (const char*)&s + flipped);
+		state.SetMaterial(skin, UF_Skin, 0, CLAMP_NONE, 0, -1);
+		state.SetModelDraw(&info);
+		state.SetLightIndex(-1);
+		state.Draw(DT_Triangles, alloc.second, count);
+	}
+	state.SetModelDraw(nullptr);
+	state.SetSpriteDraw(false);
+	state.SetSpriteClass(nullptr);
+}
+
 void HWSprite::DrawModel(HWDrawInfo* di, FRenderState& state)
 {
 	ModelDescriptor* md;
 	ModelTileFrame* pt;
 	auto spr = Sprite;
-	auto mdl = SpriteModel(spr, &md, &pt);
+	auto mdl = TileModel(spr->spritetexture(), spr->pal, &md, &pt);
 	if (!mdl) return;
 	mdl->EnsureGeometry();
 	auto owner = spr->ownerActor;
 
 	int f0, f1;
 	float inter;
-	ModelAnimFrames(*md, *pt, owner, f0, f1, inter);
-	const int numFrames = (int)mdl->Frames.Size();
-	if (f0 >= numFrames) f0 = pt->framenum;
-	if (f1 >= numFrames) f1 = f0;
+	ActorAnimFrames(*md, *pt, owner, f0, f1, inter);
 
 	auto tile = TexMan.GetGameTexture(spr->spritetexture());
 	const bool xflip = spr->cstat & CSTAT_SPRITE_XFLIP, yflip = spr->cstat & CSTAT_SPRITE_YFLIP;
@@ -789,70 +871,153 @@ void HWSprite::DrawModel(HWDrawInfo* di, FRenderState& state)
 	const float ca = (float)ang.Cos(), sa = (float)ang.Sin();
 	const float px = x, py = float(-k0), pz = y;		// x, up, -y: the renderer's space
 
-	// Model space (x forward, y left, z up) to that space. Build's y points
-	// south, so facing angle a, forward is (cos a, -sin a) in x/-y and left
-	// is (sin a, cos a).
-	static TArray<FVector3> pos;
-	static TArray<uint32_t> packed, triNormals;
-	static TArray<FFlatVertex> verts;
+	// Build's y points south, so facing angle a, forward is (cos a, -sin a) in
+	// x/-y and left is (sin a, cos a).
+	const float flip = xflip ? -1.f : 1.f;
+	const ModelPlace at = { { sxy * ca, 0, -sxy * sa }, { flip * sxy * sa, 0, flip * sxy * ca }, { 0, zs * sz, 0 },
+		{ px, py + zoff * sz, pz } };
 	const auto viewPlayer = PlayerArray[myconnectindex];
 	const bool viewOwned = viewPlayer && owner == viewPlayer->GetActor();
 	state.SetSpriteDraw(true, viewOwned);
 	state.SetSpriteClass(owner->GetClass()->TypeName.GetChars(), owner);
-	state.SetNormal(0, 0, 0);
+	DrawMD3(state, mdl, *md, *pt, palette, tile, f0, f1, inter, at);
+}
 
-	for (unsigned si = 0; si < mdl->Surfaces.Size(); si++)
+//==========================================================================
+//
+// First-person weapons as High Resolution Pack models, in the path traced scene.
+//
+// hud_drawsprite hands over every weapon sprite before the scene is drawn. One
+// whose tile has a model with a "hud" block is kept here and drawn as geometry
+// right in front of the camera, where the level's light reaches it.
+//
+// Placement is EDuke32's polymost_dorotatespritemodel, which the blocks were
+// written against: a view of its own (the block's fov, else 90 degrees) with
+// the model at the block's offset plus the sprite's place on the screen. Here
+// the game's one camera has to see both, so the weapon is squeezed sideways to
+// cover the same part of the picture, and shrunk towards the eye, which changes
+// nothing on the screen but keeps it out of the walls.
+//
+//==========================================================================
+
+#ifdef _WIN32
+bool RTXWantsGlobalGeometry();
+#else
+static bool RTXWantsGlobalGeometry() { return false; }
+#endif
+
+CVARD(Bool, hw_hudmodels, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG, "ray tracing: draw the weapon in your hands as the High Resolution Pack's 3D model")
+
+struct HudModel { FTextureID tile; int pal, shade; float x, y, scale, angle; bool flipped; };
+static TArray<HudModel> hudModels;
+
+void ClearHudModels()
+{
+	hudModels.Clear();
+}
+
+// Whether the weapon sprite is taken care of: to be drawn as a model, or hidden because another one includes it.
+bool QueueHudModel(double sx, double sy, double sz, double a, FTextureID texid, int shade, int pal, int dastat)
+{
+	// Only the path tracer: the other renderers would need the depth buffer cleared for it.
+	if (!hw_models || !hw_hudmodels || (dastat & RS_TRANS1) || !RTXWantsGlobalGeometry() || !screen->BuffersArePersistent()) return false;
+	const bool flipped = dastat & RS_XFLIPHUD;
+	auto hud = modelManager.GetHud(texid, flipped);
+	ModelDescriptor* md;
+	if (!TileModel(texid, pal, &md)) return false;
+	// The weapon's other tiles have no place of their own: the chaingun's flash
+	// is drawn behind the sprite, and would be in front of the model.
+	if (!hud) return md->hud;
+	if (hud->flags & HUDFLAG_HIDE) return true;
+
+	if (dastat & RS_TOPLEFT)
 	{
-		auto& s = mdl->Surfaces[si];
-		if (s.numTriangles == 0 || s.numVertices == 0 || s.Vertices.Size() < s.numVertices * (unsigned)numFrames) continue;
-		FGameTexture* skin = ModelSkin(*md, palette, pt->skinnum, si, false);
-		if (!skin && s.numSkins && s.Skins[0].isValid()) skin = TexMan.GetGameTexture(s.Skins[0], true);
-		if (!skin || !skin->isValid()) continue;
+		// Away from the middle of the picture, not towards it: that is what EDuke32 does, and the offsets allow for it.
+		auto tex = TexMan.GetGameTexture(texid);
+		sx -= (tex->GetDisplayWidth() * 0.5 + tex->GetDisplayLeftOffset()) * sz;
+		sy -= (tex->GetDisplayHeight() * 0.5 + tex->GetDisplayTopOffset()) * sz;
+	}
+	hudModels.Push({ texid, pal, shade, float(sx / 160 - 1), float(sy / 100 - 1), float(sz), float(a * (M_PI / 180)), flipped });
+	return true;
+}
 
-		pos.Resize(s.numVertices);
-		packed.Resize(s.numVertices);
-		const auto* v0 = &s.Vertices[f0 * s.numVertices];
-		const auto* v1 = &s.Vertices[f1 * s.numVertices];
-		for (unsigned i = 0; i < s.numVertices; i++)
+void DrawHudModels(HWDrawInfo* di, FRenderState& state)
+{
+	static TMap<unsigned, std::pair<int, uint32_t>> playing;	// model and hand: the frame shown, and since when
+	const uint32_t now = (uint32_t)I_msTime();
+	const float* view = di->VPUniforms.mViewMatrix.get();
+	const float* proj = di->VPUniforms.mProjectionMatrix.get();
+	// Walls stay about 10 map units from the eye, so what is drawn this frame is
+	// shrunk, all by the same amount, to end before that.
+	const float reach = 8.f;
+	struct Posed { const HudModel* h; FMD3Model* mdl; ModelDescriptor* md; ModelTileFrame* pt; FGameTexture* tile; int f0, f1; float inter; ModelPlace at; };
+	static TArray<Posed> posed;
+	posed.Clear();
+	float farthest = 1.f;
+	const FVector3 eye((float)di->Viewpoint.Pos.X, (float)di->Viewpoint.Pos.Z, (float)di->Viewpoint.Pos.Y);
+
+	for (auto& h : hudModels)
+	{
+		ModelDescriptor* md;
+		ModelTileFrame* pt;
+		auto mdl = TileModel(h.tile, h.pal, &md, &pt);
+		auto hud = modelManager.GetHud(h.tile, h.flipped);
+		if (!mdl || !hud) continue;
+		mdl->EnsureGeometry();
+
+		auto& play = playing[pt->modelid * 2 + h.flipped];
+		if (play.first != pt->framenum + 1) play = { pt->framenum + 1, now };
+		int f0 = pt->framenum, f1 = f0;
+		float inter = 0;
+		if (auto anim = ModelAnimAt(*md, f0)) ModelAnimFrames(*anim, now - play.second, f0, f1, inter);
+
+		// The blocks' space: right, up, forward.
+		FVector3 anchor = { hud->add.X, hud->add.Y, hud->add.Z };
+		if (!(hud->flags & HUDFLAG_NOBOB)) { anchor.X += h.x; anchor.Y += h.y; }
+		anchor.Y *= -0.8f;
+		auto tile = TexMan.GetGameTexture(h.tile);
+		const float unit = 0.005f * md->bscale;
+		const float t = float(hud->angadd * (M_PI / 1024)), ct = cosf(t), st = sinf(t);
+		ModelPlace m = { { st * unit, 0, ct * unit }, { -ct * unit, 0, st * unit }, { 0, unit, 0 }, { 0, 0, 0 } };
+		m.origin = m.z * (md->zadd + md->yoffset);
+		if (h.flipped)
 		{
-			const float vx = v0[i].x + (v1[i].x - v0[i].x) * inter;
-			const float vy = v0[i].y + (v1[i].y - v0[i].y) * inter;
-			const float vz = v0[i].z + (v1[i].z - v0[i].z) * inter;
-			const float mx = vx * sxy, my = (xflip ? -vy : vy) * sxy, mz = (vz * zs + zoff) * sz;
-			pos[i] = FVector3(px + mx * ca + my * sa, py + mz, pz - mx * sa + my * ca);
-			// Normals take the inverse of the scale (it is not uniform).
-			const float nx = (v0[i].nx + (v1[i].nx - v0[i].nx) * inter) / sxy;
-			const float ny = (v0[i].ny + (v1[i].ny - v0[i].ny) * inter) * (xflip ? -1.f : 1.f) / sxy;
-			const float nz = (v0[i].nz + (v1[i].nz - v0[i].nz) * inter) * zs / sz;
-			// Not normalised: packing divides by its length anyway, and this
-			// runs for every vertex of every model every frame.
-			const float n[3] = { nx * ca + ny * sa, nz, -nx * sa + ny * ca };
-			packed[i] = PackOctNormal(n);
+			// EDuke32 turns the mirrored hand upside down and the picture back: a mirror image, hung from the tile's top.
+			m.x.X = -m.x.X; m.y.X = -m.y.X; m.z.X = -m.z.X; m.origin.X = -m.origin.X;
+			if (tile) anchor.Y -= float(tile->GetDisplayHeight() / 128);
 		}
 
-		const unsigned count = s.numTriangles * 3;
-		verts.Resize(count);
-		triNormals.Resize(count);
-		for (unsigned t = 0; t < s.numTriangles; t++)
-			for (int k = 0; k < 3; k++)
+		// From that space's view to the game's: the same place in the picture, at the same depth.
+		const float f = hud->fov > 0 ? 1.f / tanf(hud->fov * 2.56f * float(M_PI / 4096)) : 1.f;
+		const float side = f * (4.f / 3.f) / proj[5] * h.scale;
+		const float ca = cosf(h.angle), sa = sinf(h.angle);
+		auto place = [&](const FVector3& v)		// a direction; the eye is the origin
+		{
+			const FVector3 e(v.X * side, v.Y * side, -v.Z);
+			return FVector3(view[0] * e.X + view[1] * e.Y + view[2] * e.Z, view[4] * e.X + view[5] * e.Y + view[6] * e.Z,
+				view[8] * e.X + view[9] * e.Y + view[10] * e.Z);
+		};
+		auto roll = [&](const FVector3& v) { return FVector3(v.X * ca - v.Y * sa, v.Y * ca + v.X * sa, v.Z); };
+		const ModelPlace at = { place(roll(m.x)), place(roll(m.y)), place(roll(m.z)), place(roll(m.origin) + anchor) };
+		for (auto& surf : mdl->Surfaces)
+		{
+			if (surf.Vertices.Size() < (f0 + 1) * surf.numVertices) continue;
+			for (unsigned i = 0; i < surf.numVertices; i++)
 			{
-				unsigned vi = (unsigned)s.Tris[t].VertIndex[k];
-				if (vi >= s.numVertices) vi = 0;
-				const unsigned o = t * 3 + k;
-				verts[o].Set(pos[vi].X, pos[vi].Y, pos[vi].Z, s.Texcoords[vi].s, s.Texcoords[vi].t);
-				triNormals[o] = packed[vi];
+				const auto& v = surf.Vertices[f0 * surf.numVertices + i];
+				farthest = max(farthest, (float)(at.origin + at.x * v.x + at.y * v.y + at.z * v.z).LengthSquared());
 			}
-
-		auto alloc = screen->mVertexData->AllocVertices(count);
-		memcpy(alloc.first, verts.Data(), count * sizeof(FFlatVertex));
-
-		const FModelDrawInfo info = { verts.Data(), triNormals.Data(), &s, tile, ModelSkin(*md, palette, pt->skinnum, si, true) };
-		state.SetMaterial(skin, UF_Skin, 0, CLAMP_NONE, 0, -1);
-		state.SetModelDraw(&info);
-		state.SetLightIndex(-1);
-		state.Draw(DT_Triangles, alloc.second, count);
+		}
+		posed.Push({ &h, mdl, md, pt, tile, f0, f1, inter, at });
 	}
-	state.SetModelDraw(nullptr);
-	state.SetSpriteDraw(false);
-	state.SetSpriteClass(nullptr);
+
+	const float k = reach / sqrtf(farthest);
+	for (auto& p : posed)
+	{
+		const ModelPlace at = { p.at.x * k, p.at.y * k, p.at.z * k, eye + p.at.origin * k };
+		const float light = PalEntry(shadeToLight(p.h->shade)).r / 255.f;	// for d3d12_rt_hud_fill
+		state.SetColor(light, light, light, 1.f);
+		state.SetSpriteDraw(true, true);	// the viewer's own: its glow lights nothing
+		DrawMD3(state, p.mdl, *p.md, *p.pt, p.h->pal, p.tile, p.f0, p.f1, p.inter, at, true, p.h->flipped);
+	}
 }

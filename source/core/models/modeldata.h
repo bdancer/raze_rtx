@@ -28,6 +28,7 @@ struct ModelSkinDef
 
 struct ModelDescriptor
 {
+	bool hud = false;		// made for the player's hands: it has "hud" blocks
 	unsigned modelID;
 
 	// stuff that can get set from .DEF so we need to keep it.
@@ -49,12 +50,19 @@ struct ModelTileFrame
 	int skinnum;
 };
 
-
+// Where a tile's model stands when it is drawn as a first-person weapon ("hud"
+// in the .def), in EDuke32's units; one for the plain and one for the mirrored hand.
+struct ModelHud
+{
+	FVector3 add;
+	int angadd, flags, fov;		// fov -1: the 90 degrees of a plain view
+};
 
 struct ModelManager
 {
 	TArray<ModelDescriptor> modelDescs;
 	TMap<unsigned, ModelTileFrame> frameMap;
+	TMap<unsigned, ModelHud> hudMap;	// tile * 2 + flipped
 
 	// Keyed by tile number, not texture ID: the .def files are read while the
 	// tile set is being built, before tiles have their texture IDs, so every
@@ -80,6 +88,7 @@ struct ModelManager
 	}
 	// A frame defined for this palette, else the one for all palettes.
 	ModelTileFrame* GetModel(FTextureID tilenum, int pal);
+	ModelHud* GetHud(FTextureID tilenum, bool flipped);
 };
 
 

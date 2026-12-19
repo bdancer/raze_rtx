@@ -1401,6 +1401,7 @@ OptionMenu "RenderOptions"
 	Option "$RENDER_PALINTER",					"hw_shadeinterpolate",			"OnOff", "hw_useindexedcolortextures"
 	StaticText ""
 	Option "$RENDER_MODELS", "hw_models", "OnOff"
+	Option "3D weapon models", "hw_hudmodels", "OnOff", "hw_models"
 }
 
 //-------------------------------------------------------------------------------------------

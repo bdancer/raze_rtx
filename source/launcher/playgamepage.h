@@ -70,6 +70,7 @@ private:
 	bool HRPBlocked = false;	// the picked mod is not made for the pack
 	PushButton* HRPButton = nullptr;
 	Timer* HRPTimer = nullptr;
+	CheckboxLabel* HudModelsCheckbox = nullptr;
 	TextLabel* DLSSLabel = nullptr;		// this row is there when NVIDIA's library was missing at the start
 	TextLabel* DLSSStatus = nullptr;
 	PushButton* DLSSButton = nullptr;

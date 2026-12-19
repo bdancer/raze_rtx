@@ -278,6 +278,7 @@ void RenderToSavePic(FRenderViewpoint& vp, FileWriter* file, int width, int heig
 	screen->mViewpoints->Clear();
 
 	twodpsp.Clear();
+	ClearHudModels();
 
 	RenderViewpoint(vp, &bounds, vp.FieldOfView.Degrees(), 1.333f, 1.333f, true, false);
 

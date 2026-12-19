@@ -169,6 +169,9 @@ CVAR(Float, d3d12_rt_exposure, 1.0f, CVAR_ARCHIVE)
 CVAR(Float, d3d12_rt_emissive, 100.0f, CVAR_ARCHIVE)
 CVAR(Float, d3d12_rt_sky, 5.0f, CVAR_ARCHIVE)		// dome light / IBL intensity
 CVAR(Float, d3d12_rt_ambient, 0.0f, CVAR_ARCHIVE)	// legacy shade ambient crutch (off: lights carry the scene)
+// Light the weapon model always gets, times the game's own brightness of the
+// room: lit by the level alone, its near side is black whenever the lamps are ahead.
+CVAR(Float, d3d12_rt_hud_fill, 0.5f, CVAR_ARCHIVE)
 CVAR(Bool, d3d12_rt_dumpsky, false, 0)		// write rtx/sky_dump.ppm from the captured sky texture
 CVAR(Float, d3d12_rt_hdri_scale, 1.0f, CVAR_ARCHIVE)
 CVAR(Int, d3d12_rt_dlss, 3, CVAR_ARCHIVE)	// 0 off, 1 quality, 2 balanced, 3 performance, 4 ultra perf, 5 DLAA
@@ -2215,7 +2218,7 @@ void D3D12Raytracer::CaptureDraw(const void* vertices, size_t stride, size_t pos
 	int dt, int first, int count, const RTCaptureMaterial& material, uint32_t shadeColor,
 	const char* materialName, const float* drawNormal, bool isSpriteDraw,
 	bool isViewOwnedSprite, uint32_t surfaceId, const char* spriteClass, const void* spriteOwner,
-	const uint32_t* modelNormals, const uint8_t* modelEmitters)
+	const uint32_t* modelNormals, const uint8_t* modelEmitters, bool hudModel)
 {
 	struct Timed { uint64_t& total; uint64_t start; ~Timed() { total += __rdtsc() - start; } } timed{ mCaptureDrawTicks, __rdtsc() };
 	if (count < 3) return;
@@ -2309,7 +2312,11 @@ void D3D12Raytracer::CaptureDraw(const void* vertices, size_t stride, size_t pos
 		// next to is just as close to the camera as a muzzle flash, and a
 		// radius cannot tell the two apart.
 		if (isViewOwnedSprite)
+		{
+			// The weapon's own lamps are still drawn lit.
+			if (hudModel && applied.glowScale <= 0) applied.glowScale = applied.emissiveScale;
 			applied.emissiveScale = 0.0f;
+		}
 	}
 
 	uint32_t matIndex = (uint32_t)mMaterials.size();
@@ -3359,7 +3366,7 @@ void D3D12Raytracer::CaptureDraw(const void* vertices, size_t stride, size_t pos
 		memcpy(mPositionsMap + (size_t)base * 12, pos.data(), (size_t)count * 12);
 		memcpy(mAttrsMap + (size_t)base * sizeof(RTAttrCPU), attrs.data(), (size_t)count * sizeof(RTAttrCPU));
 		uint32_t* mats = (uint32_t*)mTriMatsMap + firstTri;
-		const uint32_t packed = matIndex | RT_TRIMAT_TWOSIDED;
+		const uint32_t packed = matIndex | RT_TRIMAT_TWOSIDED | (hudModel ? RT_TRIMAT_HUD : 0);
 		for (int t = 0; t < numTris; t++) mats[t] = packed;
 		if (mTriSurface.size() < (size_t)firstTri + numTris) mTriSurface.resize((size_t)firstTri + numTris + 1024, RTX_SURF_NONE);
 		std::fill(mTriSurface.begin() + firstTri, mTriSurface.begin() + firstTri + numTris, surfaceId);
@@ -5931,7 +5938,7 @@ bool D3D12Raytracer::DispatchAndComposite()
 	}
 	c.timePad[0] = (float)fmod(d3d12_rt_clock >= 0 ? (double)d3d12_rt_clock : I_msTimeF() / 1000.0, 3600.0);	// seconds (fire flicker)
 	c.timePad[1] = std::clamp((float)d3d12_rt_fire_flicker, 0.0f, 1.0f);
-	c.timePad[2] = 0.0f;
+	c.timePad[2] = (std::max)(0.0f, (float)d3d12_rt_hud_fill);
 	{
 		const float cone = std::clamp((float)d3d12_rt_flashlight_cone, 2.0f, 80.0f) * 3.14159265f / 180.0f;
 		c.flashParams[0] = d3d12_rt_flashlight ? (std::max)(0.0f, (float)d3d12_rt_flashlight_power) : 0.0f;

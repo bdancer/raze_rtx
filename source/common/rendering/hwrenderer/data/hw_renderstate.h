@@ -22,6 +22,7 @@ struct FModelDrawInfo
 	const void* surface;		// identifies the model surface across frames
 	FGameTexture* tile;			// the tile it replaces, which names it
 	FGameTexture* glow;			// its glow skin, or null
+	bool hud;					// the player's own weapon: for the camera only
 };
 
 // A unit-ish normal in 32 bits (octahedral, 16 bits per axis) as the ray

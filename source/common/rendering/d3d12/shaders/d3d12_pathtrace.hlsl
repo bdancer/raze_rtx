@@ -79,7 +79,7 @@ cbuffer FrameCB : register(b0)
 	float4 probeAnchorNormal;
 	float4 probeAnchorAlbedo;
 	float timeSeconds;       // for animated effects (rain ripples)
-	float3 timePad;          // x: real seconds, y: fire flicker amount
+	float3 timePad;          // x: real seconds, y: fire flicker amount, z: fill light on the weapon model
 	float4 flashParams;      // flashlight: power (0 = off), cos cone edge, cos full beam, emitter texels on
 	float4 stillParams;      // x: frames a still pixel is averaged over, y: change that restarts it
 	float4 skyLightOverride; // rgb: sky light colour x strength; w: on
@@ -272,10 +272,12 @@ static const uint TRIMAT_FLIP = 0x80000000u;      // winding opposes the true su
 static const uint TRIMAT_TWOSIDED = 0x40000000u;  // billboard sprite: emits both sides
 static const uint TRIMAT_SKY = 0x20000000u;       // parallax-sky surface: occludes, shades as sky
 static const uint TRIMAT_SPRITE = 0x10000000u;    // billboard stand-in: emits isotropically
-static const uint TRIMAT_INDEX = 0x0FFFFFFFu;
+static const uint TRIMAT_HUD = 0x08000000u;       // the player's own weapon model (see traceRayEx)
+static const uint TRIMAT_INDEX = 0x07FFFFFFu;
 
 uint triMatIndex(uint tri) { return gTriMats[tri] & TRIMAT_INDEX; }
 bool triIsSky(uint tri) { return (gTriMats[tri] & TRIMAT_SKY) != 0; }
+bool triIsHud(uint tri) { return (gTriMats[tri] & TRIMAT_HUD) != 0; }
 
 // The nearest glow-only sprite a camera ray passed (see traceRay); t = 1e30: none.
 struct OverlayHit { float t; uint tri; float2 bary; };
@@ -283,6 +285,11 @@ struct OverlayHit { float t; uint tri; float2 bary; };
 // Traces a ray with alpha-tested transparency.
 // mask 0x1 = visible scene, 0x2 = sprite shadow proxies (occlusion rays
 // use 0x3 so camera-facing sprites still cast shadows edge-on).
+// 0x8 = also the player's weapon model: a miniature right in front of the eye,
+// so only the camera and the weapon itself may meet it - in a mirror it would
+// float in the air, and it would stand in front of the flashlight.
+// 0x10 = an occlusion ray without 0x2: from the weapon, which sits inside the
+// shadow body of the player and would be black.
 HitInfo traceRayEx(float3 origin, float3 dir, float tMax, uint mask, inout OverlayHit overlayHit)
 {
 	RayDesc ray;
@@ -309,6 +316,7 @@ HitInfo traceRayEx(float3 origin, float3 dir, float tMax, uint mask, inout Overl
 			RTAttr a1 = gAttrs[tri * 3 + 1];
 			RTAttr a2 = gAttrs[tri * 3 + 2];
 			float2 uv = a0.uv * (1 - bary.x - bary.y) + a1.uv * bary.x + a2.uv * bary.y;
+			if (triIsHud(tri) && !(mask & 0x8)) continue;
 			RTMaterial mat = gMaterials[triMatIndex(tri)];
 			// Marked as letting light through: the camera still sees it, but
 			// it stops nothing. A window pane is visible and does not put a
@@ -317,7 +325,7 @@ HitInfo traceRayEx(float3 origin, float3 dir, float tMax, uint mask, inout Overl
 			// Keyed off the mask because that is already what distinguishes
 			// the two passes - occlusion rays are the ones that include the
 			// sprite shadow proxies (0x2), camera and bounce rays are 0x1.
-			if ((mask & 0x2) && mat.lightTransmit > 0.5)
+			if ((mask & 0x12) && mat.lightTransmit > 0.5)
 			{
 				continue;
 			}
@@ -432,6 +440,12 @@ struct Surface
 	uint tri;
 	float3 wo;         // toward the viewer
 };
+
+// How far off a surface a ray starts, and what it can meet (see traceRayEx).
+// The weapon model is a few units long: half a unit would step right over it.
+float rayBias(Surface s) { return triIsHud(s.tri) ? 0.02 : 0.5; }
+uint occlusionMask(Surface s) { return triIsHud(s.tri) ? 0x19 : 0x3; }
+uint sceneMask(Surface s) { return triIsHud(s.tri) ? 0x9 : 0x1; }
 
 // Specular reflectance at normal incidence: dielectrics reflect a few
 // percent white, metals reflect their own colour.
@@ -1004,7 +1018,7 @@ void shadowRayTo(Surface s, LightSample ls, out float3 dir, out float len)
 		const float2 mn = min(min(p0.xz, p1.xz), p2.xz), mx = max(max(p0.xz, p1.xz), p2.xz);
 		target = float3((mn.x + mx.x) * 0.5, ls.lp.y, (mn.y + mx.y) * 0.5);
 	}
-	const float3 o = s.pos + s.normal * 0.5;
+	const float3 o = s.pos + s.normal * rayBias(s);
 	const float3 d = target - o;
 	len = length(d);
 	dir = d / max(len, 1e-4);
@@ -1145,7 +1159,7 @@ float3 sampleEmissiveReSTIR(Surface s, inout RNG rng, uint2 pixel)
 		float3 shDir;
 		float shLen;
 		shadowRayTo(s, merged.sample, shDir, shLen);
-		HitInfo sh = traceRay(s.pos + s.normal * 0.5, shDir, shLen, 0x3);
+		HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), shDir, shLen, occlusionMask(s));
 		visible = !sh.hit;
 	}
 
@@ -1215,7 +1229,7 @@ float3 sampleEmissiveLight(Surface s, inout RNG rng, uint depth)
 	float3 shDir;
 	float shLen;
 	shadowRayTo(s, r.sample, shDir, shLen);
-	HitInfo sh = traceRay(s.pos + s.normal * 0.5, shDir, shLen, 0x3);
+	HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), shDir, shLen, occlusionMask(s));
 	if (sh.hit) return float3(0, 0, 0);
 
 	float3 contribution = unshadowed * emitterTexel(r.sample) * W;
@@ -1317,7 +1331,7 @@ float3 sampleSkyDir(inout RNG rng, out float pdf)
 // the cosine strategy uses, so the two agree about what counts as sky.
 bool skyVisible(Surface s, float3 dir)
 {
-	HitInfo sh = traceRay(s.pos + s.normal * 0.5, dir, 1e30, 0x3);
+	HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), dir, 1e30, occlusionMask(s));
 	if (sh.hit) return triIsSky(sh.tri);
 	return skySealed == 0;
 }
@@ -1374,7 +1388,7 @@ float3 sampleSkyLightMIS(Surface s, inout RNG rng)
 float3 sampleSkyLight(Surface s, inout RNG rng)
 {
 	float3 dir = cosineHemisphere(s.normal, rng);
-	HitInfo sh = traceRay(s.pos + s.normal * 0.5, dir, 1e30, 0x3);
+	HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), dir, 1e30, occlusionMask(s));
 	if (sh.hit)
 	{
 		if (!triIsSky(sh.tri)) return float3(0, 0, 0);
@@ -1489,7 +1503,7 @@ void probePoint(Surface s)
 		// which is not a ray at all and takes the device down with it.
 		if (cosS > 0 && cosL > 0 && dist > 1.0)
 		{
-			HitInfo sh = traceRay(s.pos + s.normal * 0.5, ldir, max(dist - 1.0, 0.01), 0x3);
+			HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), ldir, max(dist - 1.0, 0.01), 0x3);
 			if (sh.hit)
 			{
 				hit.blockerTri = sh.tri;
@@ -1558,9 +1572,9 @@ void probePoint(Surface s)
 	for (uint bi = 0; bi < kIndirect; bi++)
 	{
 		float3 bdir = cosineHemisphere(s.normal, prng);
-		HitInfo bh = traceRay(s.pos + s.normal * 0.5, bdir, 1e30, 0x1);
+		HitInfo bh = traceRay(s.pos + s.normal * rayBias(s), bdir, 1e30, 0x1);
 		if (!bh.hit || triIsSky(bh.tri)) continue;
-		Surface bs = getSurface(bh, s.pos + s.normal * 0.5, bdir);
+		Surface bs = getSurface(bh, s.pos + s.normal * rayBias(s), bdir);
 		float3 at = sampleEmissiveLight(bs, prng, 1);
 		at += (skyDistValid != 0 && skyImportance != 0 && skyLightOverride.w < 0.5)
 			? sampleSkyLightMIS(bs, prng) : sampleSkyLight(bs, prng);
@@ -1796,7 +1810,7 @@ float3 sampleFlashlight(Surface s)
 	if (cosS <= 0.0) return float3(0, 0, 0);
 	const float cone = smoothstep(flashParams.y, flashParams.z, dot(-L, fwd));
 	if (cone <= 0.0) return float3(0, 0, 0);
-	HitInfo sh = traceRay(s.pos + s.normal * 0.5, L, max(d - 1.0, 0.01), 0x1);
+	HitInfo sh = traceRay(s.pos + s.normal * rayBias(s), L, max(d - 1.0, 0.01), sceneMask(s));
 	if (sh.hit) return float3(0, 0, 0);
 	const float3 brdfCos = s.ss ? ssNee(s, L, cosS) : s.albedo / 3.14159265 * cosS;
 	return float3(1.0, 0.95, 0.85) * flashParams.x * cone * brdfCos / max(d * d, 16.0);
@@ -1834,7 +1848,7 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
 
 	OverlayHit gOverlayHit;
 	gOverlayHit.t = 1e30; gOverlayHit.tri = 0; gOverlayHit.bary = float2(0, 0);
-	HitInfo h = traceRayEx(origin, dir, 1e30, 0x5, gOverlayHit);
+	HitInfo h = traceRayEx(origin, dir, 1e30, 0xD, gOverlayHit);
 	// A glow-only sprite in front of what the ray hit: its glow, drawn over the
 	// denoised picture (CSToneMap).
 	float3 overlay = float3(0, 0, 0);
@@ -2010,7 +2024,7 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
 		// Emissive surfaces LIGHT at full strength (via NEE below) but
 		// DISPLAY clamped: extreme HDR values shimmer under the denoiser.
 		radiance = emissiveDisplay > 0 ? min(s.emissive, emissiveDisplay.xxx) : s.emissive;
-		radiance += s.albedo * s.shade.rgb * skyParams.z;	// authored-shade ambient crutch
+		radiance += s.albedo * s.shade.rgb * (skyParams.z + (triIsHud(s.tri) ? timePad.z : 0.0));	// authored-shade ambient crutch
 
 		float3 viewDir = dir;
 		// Standard Surface transmission: whether the path is inside a
@@ -2128,8 +2142,8 @@ void CSMain(uint3 tid : SV_DispatchThreadID)
 				boostPending = false;
 			}
 
-			float3 prevPos = s.pos + s.normal * (through ? -0.5 : 0.5);
-			HitInfo bh = traceRay(prevPos, bdir, 1e30, 0x1);
+			float3 prevPos = s.pos + s.normal * (through ? -rayBias(s) : rayBias(s));
+			HitInfo bh = traceRay(prevPos, bdir, 1e30, sceneMask(s));
 			if (inside && bh.hit) throughput *= exp(-sigma * bh.t);
 			if (!bh.hit || triIsSky(bh.tri))
 			{

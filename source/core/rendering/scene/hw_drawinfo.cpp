@@ -901,6 +901,7 @@ void HWDrawInfo::DrawScene(int drawmode, bool portal)
 	portalState.EndFrame(this, RenderState);
 	recursion--;
 	RenderTranslucent(RenderState);
+	if (drawmode == DM_MAINVIEW) DrawHudModels(this, RenderState);
 }
 
 

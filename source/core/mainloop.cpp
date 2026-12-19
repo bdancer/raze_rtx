@@ -526,6 +526,7 @@ void Display()
 	tileUpdateAnimations();
 	screen->BeginFrame();
 	twodpsp.Clear();
+	ClearHudModels();
 	twodpsp.SetSize(screen->GetWidth(), screen->GetHeight());
 	twodpsp.ClearClipRect();
 	twod->Clear();

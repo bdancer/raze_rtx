@@ -422,3 +422,4 @@ extern PalEntry GlobalMapFog;
 extern float GlobalFogDensity;
 
 void SetLightAndFog(HWDrawInfo* di, FRenderState& state, PalEntry fade, int palette, int shade, float visibility, float alpha);
+void DrawHudModels(HWDrawInfo* di, FRenderState& state);

@@ -16,6 +16,7 @@
 #include <iterator>
 
 EXTERN_CVAR(Bool, launcher_hrp)
+EXTERN_CVAR(Bool, hw_hudmodels)		// the engine's own setting, also in the display menu
 EXTERN_CVAR(String, launcher_mod)		// the entry picked last
 CVAR(String, launcher_favorites, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)	// ';'-separated entry keys
 CVAR(String, launcher_base, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG)		// the Duke 3D mods and maps play on
@@ -78,6 +79,7 @@ PlayGamePage::PlayGamePage(LauncherWindow* launcher, WadStuff* wads, int numwads
 	HRPStatus = new TextLabel(this);
 	HRPButton = new PushButton(this);
 	HRPTimer = new Timer(this);
+	HudModelsCheckbox = new CheckboxLabel(this);
 	DLSSLabel = new TextLabel(this);
 	DLSSStatus = new TextLabel(this);
 	DLSSButton = new PushButton(this);
@@ -144,6 +146,8 @@ PlayGamePage::PlayGamePage(LauncherWindow* launcher, WadStuff* wads, int numwads
 	};
 
 	HRPCheckbox->SetChecked(launcher_hrp);
+	HRPCheckbox->FuncChanged = [=](bool) { UpdateHRP(); };
+	HudModelsCheckbox->SetChecked(hw_hudmodels);
 	HRPButton->OnClick = [=]() { Download.Start(LauncherHRPFile()); HRPTimer->Start(250); UpdateHRP(); };
 	HRPTimer->FuncExpired = [=]() { UpdateHRP(); if (!Download.Running()) HRPTimer->Stop(); };
 	DLSSButton->OnClick = [=]() { DLSSDownload.Start(LauncherDLSSFile()); DLSSTimer->Start(250); UpdateDLSS(); };
@@ -319,6 +323,7 @@ void PlayGamePage::UpdateFooter()
 	const int game = PlayedGame();
 	const bool duke = game >= 0 && game < (int)launcherGameFlags.Size() && LauncherIsDuke(launcherGameFlags[game]);
 	HRPCheckbox->SetVisible(duke);
+	HudModelsCheckbox->SetVisible(duke);
 	HRPStatus->SetVisible(duke);
 	HRPButton->SetVisible(duke && LauncherFindHRP().IsEmpty());
 	// Dimmed, not unticked: the choice comes back with the next game or mod.
@@ -356,6 +361,7 @@ void PlayGamePage::UpdateHRP()
 	}
 	if (Download.finished && path.Len()) HRPCheckbox->SetChecked(true);
 	HRPStatus->SetText(status.GetChars());
+	HudModelsCheckbox->SetEnabled(path.Len() && HRPCheckbox->GetChecked() && !HRPBlocked);	// the models are the pack's
 	UpdateFooter();
 }
 
@@ -381,6 +387,7 @@ int PlayGamePage::GetSelectedGame()
 void PlayGamePage::SaveChoice()
 {
 	launcher_hrp = HRPCheckbox->GetChecked();
+	hw_hudmodels = HudModelsCheckbox->GetChecked();
 	launcher_mod = Pick >= 0 && Pick < (int)Entries.size() ? Entries[Pick].key.GetChars() : "";
 	launcherChoice = LauncherChoice();
 	launcherChoice.shown = true;
@@ -395,6 +402,7 @@ void PlayGamePage::UpdateLanguage()
 {
 	Search->SetPlaceholder("Search games, mods and maps");
 	HRPCheckbox->SetText("High Resolution Pack");
+	HudModelsCheckbox->SetText("3D weapon models");
 	DLSSLabel->SetText("NVIDIA DLSS denoiser");
 	BaseButton->SetText("Change");
 }
@@ -436,6 +444,12 @@ void PlayGamePage::OnGeometryChanged()
 		DLSSStatus->SetFrameGeometry(165.0, top + 4.0, w - 165.0 - buttonWidth - 8.0, DLSSStatus->GetPreferredHeight());
 		DLSSButton->SetFrameGeometry(w - buttonWidth, top, buttonWidth, row);
 		bottom = top - 6.0;
+	}
+	if (HudModelsCheckbox->IsVisible())		// under the pack's row, set in: it needs the pack
+	{
+		const double row = 24.0, top = bottom - row;
+		HudModelsCheckbox->SetFrameGeometry(20.0, top + 2.0, 200.0, HudModelsCheckbox->GetPreferredHeight());
+		bottom = top;
 	}
 	if (HRPCheckbox->IsVisible())
 	{

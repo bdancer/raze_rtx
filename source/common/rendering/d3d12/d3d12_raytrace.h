@@ -92,7 +92,8 @@ enum : uint32_t
 	RT_TRIMAT_TWOSIDED = 0x40000000u,	// no draw normal (billboard sprites): emit both sides
 	RT_TRIMAT_SKY = 0x20000000u,		// parallax-sky surface: occludes, shades as sky
 	RT_TRIMAT_SPRITE = 0x10000000u,		// billboard stand-in: emits isotropically
-	RT_TRIMAT_INDEX = 0x0FFFFFFFu,
+	RT_TRIMAT_HUD = 0x08000000u,		// the player's own weapon model: seen by the camera and itself only
+	RT_TRIMAT_INDEX = 0x07FFFFFFu,
 };
 
 // Editor override for one texture/material (persisted in rtx/materials.txt).
@@ -339,7 +340,7 @@ public:
 		bool isViewOwnedSprite, uint32_t surfaceId, const char* spriteClass, const void* spriteOwner,
 		// A posed model: one normal per vertex of the draw, and which of its
 		// triangles may emit (null = all).
-		const uint32_t* modelNormals = nullptr, const uint8_t* modelEmitters = nullptr);
+		const uint32_t* modelNormals = nullptr, const uint8_t* modelEmitters = nullptr, bool hudModel = false);
 	// Build parallax-sky surfaces (sky-flagged walls/ceilings/floors) enter
 	// the BVH as dedicated sky triangles: they seal the map - Build levels
 	// place unrelated rooms behind them in world space - and rays hitting

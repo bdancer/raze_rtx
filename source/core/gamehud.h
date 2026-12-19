@@ -6,6 +6,9 @@ extern F2DDrawer twodpsp;
 
 void DrawRateStuff();
 void hud_drawsprite(double sx, double sy, double sz, double a, FTextureID texid, int dashade, int dapalnum, int dastat, double alpha = 1);
+// The weapon sprites that are drawn as 3D models instead (hw_sprites.cpp).
+bool QueueHudModel(double sx, double sy, double sz, double a, FTextureID texid, int shade, int pal, int dastat);
+void ClearHudModels();
 
 // orientation bits for hud_drawsprite.
 enum {
